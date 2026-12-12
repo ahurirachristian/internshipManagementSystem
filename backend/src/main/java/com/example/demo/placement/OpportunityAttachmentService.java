@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
+import java.util.Locale;
 
 import org.springframework.core.io.UrlResource;
 import org.springframework.security.access.AccessDeniedException;
@@ -74,6 +75,10 @@ import com.example.demo.student.StudentRepository;
 @Transactional
 public class OpportunityAttachmentService {
 
+    public static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024;
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
+            "pdf", "doc", "docx", "png", "jpg", "jpeg", "txt");
+
     private final OpportunityAttachmentRepository attachmentRepository;
     private final VacancyRepository vacancyRepository;
     private final OpportunityAudienceResolver audienceResolver;
@@ -132,6 +137,7 @@ public class OpportunityAttachmentService {
         if (originalFileName == null || originalFileName.isBlank()) {
             throw new IllegalArgumentException("A file is required.");
         }
+        validateEvidenceFile(file, originalFileName);
         List<Integer> programmes = parseCsv(programmesCsv, "programme");
         List<Integer> years = parseCsv(yearsCsv, "year of study");
         for (Integer year : years) {
@@ -167,6 +173,36 @@ public class OpportunityAttachmentService {
             // [H14]: the row failed, so the blob must not outlive it.
             fileStorageService.deleteFile(stored);
             throw ex;
+        }
+    }
+
+    private void validateEvidenceFile(MultipartFile file, String originalFileName) {
+        if (file.getSize() > MAX_FILE_SIZE_BYTES) {
+            throw new IllegalArgumentException("Evidence files must be 10 MB or smaller.");
+        }
+        String lowerName = originalFileName.toLowerCase(Locale.ROOT);
+        int dot = lowerName.lastIndexOf('.');
+        String extension = dot < 0 ? "" : lowerName.substring(dot + 1);
+        if (!ALLOWED_EXTENSIONS.contains(extension)) {
+            throw new IllegalArgumentException("Allowed evidence formats are PDF, DOC, DOCX, PNG, JPG, JPEG, and TXT.");
+        }
+        String contentType = file.getContentType();
+        if (contentType == null || contentType.isBlank()
+                || "application/octet-stream".equalsIgnoreCase(contentType)) {
+            return;
+        }
+        Set<String> allowedTypes = switch (extension) {
+            case "pdf" -> Set.of("application/pdf");
+            case "doc" -> Set.of("application/msword", "application/octet-stream");
+            case "docx" -> Set.of("application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/zip", "application/octet-stream");
+            case "png" -> Set.of("image/png");
+            case "jpg", "jpeg" -> Set.of("image/jpeg");
+            case "txt" -> Set.of("text/plain");
+            default -> Set.of();
+        };
+        if (!allowedTypes.contains(contentType.toLowerCase(Locale.ROOT))) {
+            throw new IllegalArgumentException("The evidence file content type does not match its extension.");
         }
     }
 

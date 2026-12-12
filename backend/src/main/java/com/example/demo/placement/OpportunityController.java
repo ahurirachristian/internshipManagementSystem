@@ -135,6 +135,17 @@ public class OpportunityController {
         return ResponseEntity.ok(opportunityService.listMine(actor));
     }
 
+    @GetMapping("/managed")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ResponseEntity<List<Vacancy>> managedBySuperAdmin(Principal principal) {
+        UserEntity actor = principal == null ? null
+                : userRepository.findByUsername(principal.getName()).orElse(null);
+        if (actor == null) {
+            throw new AccessDeniedException("A managed advert list must come from a known session.");
+        }
+        return ResponseEntity.ok(opportunityService.listSuperAdminAdverts(actor));
+    }
+
     /**
      * S4.1: the moderation inbox — super-admin only. {@code STUDENT},
      * {@code SUPERVISOR} and {@code COMPANY} are refused by the authority gate

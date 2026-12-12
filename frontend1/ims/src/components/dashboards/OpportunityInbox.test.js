@@ -14,8 +14,14 @@ import OpportunityInbox from './OpportunityInbox';
 jest.mock('../../services/api', () => ({
   fetchOpportunityInbox: jest.fn(),
   fetchUniversities: jest.fn(),
+  fetchManagedOpportunities: jest.fn(),
+  fetchOpportunityAttachments: jest.fn(),
   offerToUniversities: jest.fn(),
   transitionOpportunity: jest.fn(),
+}));
+
+jest.mock('../../context/AuthContext', () => ({
+  useAuth: () => ({ user: { role: 'ADMIN', superAdmin: true } }),
 }));
 
 jest.mock('../layout/Sidebar', () => ({ Sidebar: () => null }));
@@ -26,7 +32,7 @@ jest.mock('../../context/ThemeContext', () => ({
   useTheme: () => ({ primaryColor: '#0a4d4c', isDark: false }),
 }));
 
-const { fetchOpportunityInbox, fetchUniversities, offerToUniversities, transitionOpportunity } =
+const { fetchOpportunityInbox, fetchUniversities, fetchManagedOpportunities, fetchOpportunityAttachments, offerToUniversities, transitionOpportunity } =
   require('../../services/api');
 
 const TWO_AWAITING = [
@@ -67,6 +73,10 @@ async function verifyIntoOfferPanel(title = 'Data intern') {
 }
 
 describe('OpportunityInbox', () => {
+  beforeEach(() => {
+    fetchManagedOpportunities.mockResolvedValue([]);
+    fetchOpportunityAttachments.mockResolvedValue([]);
+  });
   test('lists every advert awaiting a verdict', async () => {
     fetchOpportunityInbox.mockResolvedValue(TWO_AWAITING);
     render(<OpportunityInbox />);

@@ -125,6 +125,10 @@ public class OpportunityService {
 
     public Vacancy create(UserEntity actor, OpportunityCreateRequest request) {
         Derived derived = derive(actor, request);
+        Vacancy.SourceKind sourceKind = resolveSourceKind(actor, request);
+        if (requiresSourceReference(actor, sourceKind)) {
+            requireSourceEvidence(request);
+        }
         if (derived.companyId() == null
                 && (request.externalOrgName() == null || request.externalOrgName().isBlank())) {
             // R2/R5/R6 may have no company record — the advert still has to say who is
@@ -140,7 +144,7 @@ public class OpportunityService {
                 request.deadline(), LocalDate.now());
         advert.setOrigin(derived.origin());
         advert.setExternalOrgName(request.externalOrgName());
-        advert.setSourceKind(resolveSourceKind(actor, request));
+        advert.setSourceKind(sourceKind);
         advert.setSourceReference(request.sourceReference());
         advert.setVerificationStatus(derived.verification());
         if (derived.verification() == Vacancy.VerificationStatus.VERIFIED) {
@@ -199,6 +203,11 @@ public class OpportunityService {
                 .orElseThrow(() -> new java.util.NoSuchElementException("Opportunity not found."));
         requireCanEdit(actor, advert);
         validateLogistics(request);
+        Vacancy.SourceKind effectiveSourceKind = request.sourceKind() == null || request.sourceKind().isBlank()
+                ? advert.getSourceKind() : parseSourceKind(request.sourceKind());
+        if (requiresSourceReference(actor, effectiveSourceKind)) {
+            requireSourceEvidence(request);
+        }
         if ("SUPERVISOR".equals(actor.getRole().name())) {
             validateTargeting(actor, request);
         }
@@ -394,6 +403,16 @@ public class OpportunityService {
                     .toList();
             default -> throw new AccessDeniedException("Only companies and supervisors have submissions.");
         };
+    }
+
+    public java.util.List<Vacancy> listSuperAdminAdverts(UserEntity actor) {
+        if (!Boolean.TRUE.equals(actor.getSuperAdmin())) {
+            throw new AccessDeniedException("Only a super admin can manage externally sourced adverts.");
+        }
+        return vacancyRepository.findAll().stream()
+                .filter(v -> v.getOrigin() == Vacancy.Origin.SUPER_ADMIN)
+                .sorted(Comparator.comparing(Vacancy::getId).reversed())
+                .toList();
     }
 
     /**
@@ -741,7 +760,6 @@ public class OpportunityService {
             }
             case "ADMIN" -> {
                 boolean moderator = Boolean.TRUE.equals(actor.getSuperAdmin());
-                requireSourceEvidence(request);
                 yield moderator
                         ? new Derived(Vacancy.Origin.SUPER_ADMIN, Vacancy.Status.PUBLISHED,
                                 Vacancy.VerificationStatus.VERIFIED, null, false)
@@ -787,6 +805,12 @@ public class OpportunityService {
             throw new IllegalArgumentException(
                     "A sourced opportunity must record its source reference — where the offer was found.");
         }
+    }
+
+    private boolean requiresSourceReference(UserEntity actor, Vacancy.SourceKind sourceKind) {
+        return "ADMIN".equals(actor.getRole().name())
+                || sourceKind == Vacancy.SourceKind.EXTERNAL_OFFER
+                || sourceKind == Vacancy.SourceKind.REFERRAL;
     }
 
     private void validateLogistics(OpportunityCreateRequest request) {

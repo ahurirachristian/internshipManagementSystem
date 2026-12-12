@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { CONTROL_CLASS } from '../ui/formControls';
-import { createOpportunity } from '../../services/api';
+import { createOpportunity, updateOpportunity, uploadOpportunityAttachment } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
 /**
@@ -41,6 +41,8 @@ const TEXT_FIELDS = [
 ];
 
 const NUMBER_FIELDS = ['durationWeeks', 'stipendAmount', 'minCgpa', 'slots'];
+const MAX_EVIDENCE_SIZE = 10 * 1024 * 1024;
+const EVIDENCE_EXTENSIONS = new Set(['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg', 'txt']);
 
 /** Everything whose emptiness counts against completeness (booleans excluded). */
 const METER_FIELDS = ['title', 'description', 'deadline', ...TEXT_FIELDS, ...NUMBER_FIELDS];
@@ -116,15 +118,33 @@ function Section({ title, subtitle, open, onToggle, children }) {
   );
 }
 
-export default function OpportunityForm() {
+function formFromOpportunity(opportunity) {
+  const values = { ...EMPTY_FORM };
+  [...TEXT_FIELDS, ...NUMBER_FIELDS, 'title', 'description', 'deadline'].forEach((key) => {
+    if (opportunity[key] !== null && opportunity[key] !== undefined) values[key] = String(opportunity[key]);
+  });
+  values.isPaid = opportunity.isPaid == null ? '' : String(opportunity.isPaid);
+  values.safetyOrientationRequired = Boolean(opportunity.safetyOrientationRequired);
+  return values;
+}
+
+export default function OpportunityForm({ initialOpportunity = null, onSaved }) {
   const { user } = useAuth();
   const isSupervisor = user?.role === 'SUPERVISOR';
+  const isSuperAdmin = user?.role === 'ADMIN' && user?.superAdmin;
 
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState(() => initialOpportunity
+    ? formFromOpportunity(initialOpportunity)
+    : { ...EMPTY_FORM, ...(isSuperAdmin ? { sourceKind: 'EXTERNAL_OFFER' } : {}) });
   const [open, setOpen] = useState(() => Object.fromEntries(SECTIONS.map((s) => [s.id, true])));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [evidenceFiles, setEvidenceFiles] = useState([]);
+
+  useEffect(() => {
+    if (initialOpportunity) setForm(formFromOpportunity(initialOpportunity));
+  }, [initialOpportunity]);
 
   const filled = METER_FIELDS.filter((key) => String(form[key]).trim() !== '').length;
   const percent = Math.round((filled / METER_FIELDS.length) * 100);
@@ -143,13 +163,31 @@ export default function OpportunityForm() {
     setError('');
     setNotice('');
     try {
-      const saved = await createOpportunity(buildPayload(form));
-      setForm(EMPTY_FORM);
-      setNotice(
-        saved.status === 'PUBLISHED'
-          ? `"${saved.title}" is live and will reach students when it is shared.`
-          : `"${saved.title}" was submitted for review.`,
-      );
+      for (const file of evidenceFiles) {
+        const extension = file.name.split('.').pop()?.toLowerCase();
+        if (!EVIDENCE_EXTENSIONS.has(extension)) {
+          throw new Error('Evidence must be PDF, DOC, DOCX, PNG, JPG, JPEG, or TXT.');
+        }
+        if (file.size > MAX_EVIDENCE_SIZE) {
+          throw new Error('Each evidence file must be 10 MB or smaller.');
+        }
+      }
+      const saved = initialOpportunity
+        ? await updateOpportunity(initialOpportunity.id, buildPayload(form))
+        : await createOpportunity(buildPayload(form));
+      if (!initialOpportunity) setForm(EMPTY_FORM);
+      setEvidenceFiles([]);
+      const statusText = saved.status === 'PUBLISHED'
+        ? `"${saved.title}" is published.`
+        : `"${saved.title}" was submitted for review.`;
+      try {
+        for (const file of evidenceFiles) await uploadOpportunityAttachment(saved.id, file);
+        setNotice(evidenceFiles.length ? `${statusText} Evidence attached.` : statusText);
+        onSaved?.(saved);
+      } catch (uploadError) {
+        setNotice(statusText);
+        setError(`The advert was created, but evidence upload failed: ${uploadError.message || 'try again from the advert details.'}`);
+      }
     } catch (err) {
       setError(err.message || 'Unable to submit the opportunity.');
     } finally {
@@ -162,7 +200,9 @@ export default function OpportunityForm() {
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs">
         <div className="flex items-center justify-between gap-4 mb-3">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Advertise an opportunity</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              {initialOpportunity ? `Edit ${initialOpportunity.title}` : isSuperAdmin ? 'Create an external opportunity' : 'Advertise an opportunity'}
+            </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {filled} of {METER_FIELDS.length} fields complete — a submission should onboard someone.
             </p>
@@ -232,7 +272,7 @@ export default function OpportunityForm() {
           </select>
         </Field>
         <Field label="Source reference" hint="Where the offer was found — required for a sourced opportunity.">
-          <input className={CONTROL_CLASS} value={form.sourceReference} onChange={set('sourceReference')} maxLength={500} />
+          <input className={CONTROL_CLASS} value={form.sourceReference} onChange={set('sourceReference')} maxLength={500} required={isSuperAdmin} />
         </Field>
       </Section>
 
@@ -404,6 +444,18 @@ export default function OpportunityForm() {
         <Field label="Required attachments" hint="A note about what the applicant must attach — files themselves are added after submission.">
           <textarea className={CONTROL_CLASS} rows={3} value={form.requiredAttachments} onChange={set('requiredAttachments')} />
         </Field>
+        <Field label="Supporting evidence" hint="Optional supporting files. PDF, DOC, DOCX, PNG, JPG, JPEG, or TXT; maximum 10 MB each. External and referred offers should include source evidence.">
+          <input
+            type="file"
+            multiple
+            accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.txt"
+            onChange={(event) => setEvidenceFiles(Array.from(event.target.files || []))}
+            className={`${CONTROL_CLASS} file:mr-3 file:rounded-lg file:border-0 file:bg-teal-50 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-teal-700`}
+          />
+          {evidenceFiles.length > 0 && (
+            <span className="block mt-1 text-[11px] text-slate-500">{evidenceFiles.length} file(s) selected</span>
+          )}
+        </Field>
       </Section>
 
       <div className="flex justify-end">
@@ -412,7 +464,7 @@ export default function OpportunityForm() {
           disabled={submitting}
           className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-sm font-bold shadow-xs transition-colors"
         >
-          {submitting ? 'Submitting...' : 'Submit opportunity'}
+          {submitting ? 'Saving...' : initialOpportunity ? 'Save changes' : 'Submit opportunity'}
         </button>
       </div>
     </form>

@@ -20,6 +20,10 @@ import DashboardLayout from '../DashboardLayout';
 import { AlertCircle, FileText, X } from 'lucide-react';
 import { CONTROL_CLASS } from '../ui/formControls';
 import OpportunityHistory from './OpportunityHistory';
+import OpportunityEvidence from './OpportunityEvidence';
+import OpportunityForm from './OpportunityForm';
+import SuperAdminExternalOpportunities from './SuperAdminExternalOpportunities';
+import { useAuth } from '../../context/AuthContext';
 import {
   fetchOpportunityInbox,
   fetchUniversities,
@@ -35,6 +39,8 @@ const ORIGIN_LABELS = {
 };
 
 export default function OpportunityInbox() {
+  const { user } = useAuth();
+  const isSuperAdmin = user?.role === 'ADMIN' && user?.superAdmin;
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -51,6 +57,8 @@ export default function OpportunityInbox() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [offerNote, setOfferNote] = useState('');
   const [sending, setSending] = useState(false);
+  const [creatingExternal, setCreatingExternal] = useState(false);
+  const [managedRefreshToken, setManagedRefreshToken] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -167,6 +175,34 @@ export default function OpportunityInbox() {
       searchable={false}
     >
       <div className="space-y-6 max-w-7xl mx-auto">
+        {isSuperAdmin && (
+          <section className="rounded-2xl border border-teal-200 bg-teal-50/70 p-5 dark:border-teal-900 dark:bg-teal-950/20">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">External opportunities</h2>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Record offers received outside the platform, including their source and supporting evidence.</p>
+              </div>
+              <button type="button" onClick={() => setCreatingExternal((open) => !open)} className="rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-teal-800">
+                {creatingExternal ? 'Close form' : 'Add external advert'}
+              </button>
+            </div>
+            {creatingExternal && (
+              <div className="mt-5 border-t border-teal-200 pt-5 dark:border-teal-900">
+                <OpportunityForm onSaved={async () => {
+                  setCreatingExternal(false);
+                  setManagedRefreshToken((token) => token + 1);
+                  try {
+                    const refreshed = await fetchOpportunityInbox();
+                    setItems(Array.isArray(refreshed) ? refreshed : []);
+                  } catch (err) {
+                    setError(err.message || 'The inbox could not be refreshed.');
+                  }
+                }} />
+              </div>
+            )}
+            <SuperAdminExternalOpportunities refreshToken={managedRefreshToken} />
+          </section>
+        )}
         {error && (
           <div
             role="alert"
@@ -252,6 +288,8 @@ export default function OpportunityInbox() {
                           (item.companyId != null ? `Company #${item.companyId}` : 'No company record')}
                         {item.deadline ? ` · Apply by ${item.deadline}` : ''}
                       </p>
+                      <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-xs text-slate-700 dark:text-slate-300">{item.description}</p>
+                      {item.sourceReference && <p className="mt-1 text-[11px] text-slate-500">Source: {item.sourceReference}</p>}
                     </div>
 
                     {!formOpen && !offerOpen && (
@@ -402,6 +440,7 @@ export default function OpportunityInbox() {
                       </div>
                     </div>
                   )}
+                  <OpportunityEvidence opportunityId={item.id} />
                   <OpportunityHistory opportunityId={item.id} />
                 </li>
               );

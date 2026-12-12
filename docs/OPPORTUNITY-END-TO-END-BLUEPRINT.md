@@ -208,6 +208,8 @@ The previous local database is unrecoverable because its OS data was not preserv
 
 **Complete when:** a browser walkthrough covers company advert plus evidence through review/verdict, and external advert plus provenance/evidence through publication; unauthorized attachment reads/writes fail; files and decisions have durable audit/history.
 
+**Progress (2026-12-12):** The company advert form now uploads supporting evidence after advert creation; the API enforces a 10 MB per-file limit and PDF/DOC/DOCX/PNG/JPG/JPEG/TXT allowlist with extension/content-type consistency. External and referred source kinds require a source reference, and super-admin submissions require one. The super-admin inbox now offers an external-advert creation form and a managed external-advert list with details, evidence downloads, review notes, and edit/re-verification. The company advert tab now lists the company's own adverts with status, review notes, details, evidence, and edit. A failed evidence upload leaves the advert persisted and reports the upload failure so it can be retried from the advert's edit surface. Focused automated verification passed (42 backend tests; 16 frontend tests; production build). The browser walkthrough and manual unauthorized attachment read/write check remain before the Step 2 exit criterion can be signed off; see the handoff checklist.
+
 #### Step 3 — Publish centrally to universities and students together
 
 **Purpose:** implement the requested single publication action: selected participating universities and their eligible students receive the advert without waiting for an intermediate university acceptance/share action.

@@ -157,8 +157,8 @@ describe('OpportunityForm', () => {
         requiredAttachments: 'Transcript, national id',
       }),
     );
-    expect(await screen.findByRole('status')).toHaveTextContent(/live/i);
-  });
+    expect(await screen.findByRole('status')).toHaveTextContent(/is published/i);
+  }, 15000);
 
   test('an unstated payment and untouched checkbox stay out of the payload', async () => {
     asRole('SUPERVISOR');

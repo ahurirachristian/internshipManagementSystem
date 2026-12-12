@@ -557,6 +557,53 @@ export async function updateOpportunity(id, payload) {
   return parseResponse(response);
 }
 
+export async function fetchMyOpportunities() {
+  const response = await fetch(`${API_ROOT}/api/opportunities/mine`, {
+    credentials: 'include',
+  });
+  return parseResponse(response);
+}
+
+export async function fetchManagedOpportunities() {
+  const response = await fetch(`${API_ROOT}/api/opportunities/managed`, {
+    credentials: 'include',
+  });
+  return parseResponse(response);
+}
+
+export async function uploadOpportunityAttachment(id, file) {
+  const body = new FormData();
+  body.append('file', file);
+  const response = await fetch(`${API_ROOT}/api/opportunities/${id}/attachments`, {
+    method: 'POST',
+    credentials: 'include',
+    body,
+  });
+  return parseResponse(response);
+}
+
+export async function fetchOpportunityAttachments(id) {
+  const response = await fetch(`${API_ROOT}/api/opportunities/${id}/attachments`, {
+    credentials: 'include',
+  });
+  return parseResponse(response);
+}
+
+export async function downloadOpportunityAttachment(id, fileName) {
+  const response = await fetch(`${API_ROOT}/api/opportunities/${id}/download`, {
+    credentials: 'include',
+  });
+  if (!response.ok) return parseResponse(response);
+  const blobUrl = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = fileName || 'opportunity-evidence';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+}
+
 // Super-admin moderation inbox (S4.1): PENDING_REVIEW + UNVERIFIED rows.
 export async function fetchOpportunityInbox() {
   const response = await fetch(`${API_ROOT}/api/opportunities/inbox`, {

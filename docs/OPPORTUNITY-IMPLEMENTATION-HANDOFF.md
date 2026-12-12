@@ -35,6 +35,18 @@ The local Phase 0 gates are complete. An isolated MariaDB 11.8.6 instance runs o
 
 The legacy `/api/vacancies` POST, PUT, and DELETE routes now return HTTP 410 and cannot write or physically delete adverts. Super-admin distribution requires both `PUBLISHED` lifecycle state and `VERIFIED` moderation state. A source scan found no active frontend write caller for these legacy endpoints. Phase 1 is complete. Focused backend verification passed: 54 tests across `VacancyOwnershipTest`, `OpportunityStatusParseTest`, and `OpportunityOfferTest`.
 
+### Phase 2 progress
+
+Advert forms now upload evidence through the existing scoped attachment API. The server permits PDF, DOC, DOCX, PNG, JPG, JPEG, and TXT evidence up to 10 MB per file and checks extension/content-type consistency. External and referred source kinds require a source reference. The super-admin inbox includes external-advert create and management/detail surfaces; the company advert tab includes its own status/detail/edit list, review notes, and evidence. Material changes to a published advert continue through the existing safe re-verification behavior. Focused automated backend and frontend tests pass, and the production frontend build succeeds. The browser acceptance walkthrough has not yet been performed, so the blueprint's browser-based exit criterion remains for the user walkthrough.
+
+#### Phase 2 verification and user walkthrough
+
+- Backend focused suites passed: 42 tests across `OpportunityAttachmentScopeTest`, `OpportunityOfferTest`, and `OpportunityReverificationAndHistoryTest` (0 failures/errors/skips). Attachment tests include invalid evidence rejection and role/scope access checks.
+- Frontend focused suites passed: 2 suites / 16 tests (`OpportunityForm.test.js`, `OpportunityInbox.test.js`).
+- `npm run build` completed. It reports existing ESLint warnings in unrelated components; no Phase 2 files are listed.
+- `git diff --check` passed before commit.
+- Browser acceptance remains: sign in as a company, submit an advert with allowed evidence, verify it appears in “My adverts” with status and evidence download, edit a published advert and confirm it returns to review; then sign in as super admin, create an external advert with a source reference and evidence, verify its managed detail/list, record a moderation decision, and confirm unauthorized attachment reads/writes are refused. Do not use a real sensitive document for this check.
+
 ## Verification done in this continuation
 
 - Backend `VacancyVisibilityBaselineTest`: 9 tests passed, including the legacy global/id read denials, own-company scoping, retired status endpoint, and super-admin access.

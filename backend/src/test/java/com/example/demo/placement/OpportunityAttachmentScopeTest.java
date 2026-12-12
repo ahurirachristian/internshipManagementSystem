@@ -195,7 +195,9 @@ class OpportunityAttachmentScopeTest {
     }
 
     private MockMultipartFile file(String name, String body) {
-        return new MockMultipartFile("file", name, "text/plain", body.getBytes());
+        String contentType = name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")
+                ? "application/pdf" : "text/plain";
+        return new MockMultipartFile("file", name, contentType, body.getBytes());
     }
 
     private RequestPostProcessor as(UserEntity actor) {
@@ -638,6 +640,19 @@ class OpportunityAttachmentScopeTest {
                         Integer.toString(PROGRAMME_FOREIGN), null)
                 .andExpect(status().isBadRequest());
         assertThat(attachmentRepository.findByVacancyIdOrderByUploadedAtDesc(advertId)).isEmpty();
+    }
+
+    @Test
+    void unsupportedEvidenceFormatsAreRejectedBeforeStorage() throws Exception {
+        UserEntity owner = companyUser();
+        long advertId = advert(Vacancy.Origin.COMPANY, owner.getCompanyId(), null);
+        long blobsBefore = countBlobs();
+
+        upload(owner, advertId, file("active-content.html", "<script>alert(1)</script>"), null, null)
+                .andExpect(status().isBadRequest());
+
+        assertThat(attachmentRepository.findByVacancyIdOrderByUploadedAtDesc(advertId)).isEmpty();
+        assertThat(countBlobs()).isEqualTo(blobsBefore);
     }
 
     @Test

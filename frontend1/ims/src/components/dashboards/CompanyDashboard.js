@@ -4,6 +4,7 @@ import CompanyEditModal from '../CompanyEditModal';
 import CompanySupervisorModal from '../CompanySupervisorModal';
 import ApplicationsFunnelChart from './ApplicationsFunnelChart';
 import OpportunityForm from './OpportunityForm';
+import CompanyOpportunityManager from './CompanyOpportunityManager';
 import { CONTROL_CLASS } from '../ui/formControls';
 import PlacementPaceChart from './PlacementPaceChart';
 import { DonutChart } from '../../charts/ProgressCharts';
@@ -1070,7 +1071,12 @@ export default function CompanyDashboard() {  const { user } = useAuth();
         {activeTab === 'applications' && renderApplications()}
         {activeTab === 'supervisors' && renderSupervisors()}
         {/* S3.4: the R8 submission form — a company posts its own adverts here. */}
-        {activeTab === 'advertise' && <OpportunityForm />}
+        {activeTab === 'advertise' && (
+          <div className="space-y-6">
+            <OpportunityForm />
+            <CompanyOpportunityManager />
+          </div>
+        )}
       </div>
 
       {supModal && (
