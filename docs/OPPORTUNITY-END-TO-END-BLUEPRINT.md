@@ -76,14 +76,12 @@ There are 33 JPA entity tables in the source tree. The opportunity path depends 
 
 ### P0 — close the legacy write bypass before broadening distribution
 
-`VacancyController` now restricts legacy GETs, but still permits legacy POST/PUT/DELETE. Those writes use `VacancyService` directly rather than the opportunity lifecycle:
+`VacancyController` restricts legacy GETs and now retires legacy POST/PUT/DELETE with HTTP 410 Gone. Those legacy routes no longer call `VacancyService`:
 
-- A company can submit a legacy row with a live status instead of entering `PENDING_REVIEW`.
-- Legacy PUT writes status and advert fields without the new transition engine, verification gate, history, or opportunity notifications.
-- Legacy DELETE calls `deleteById`, physically removing the advert and breaking the promised retained record/history.
-- The new offer operation checks `PUBLISHED` but not `verification_status == VERIFIED`; combined with a legacy live-status write, central distribution can bypass moderation.
+- Legacy create/update/delete no longer mutate advert rows. Existing consumers still calling those routes receive 410 and must migrate.
+- The new offer operation now requires both `PUBLISHED` and `verification_status == VERIFIED` before distribution.
 
-The old endpoints must be retired or made to delegate into the same scoped opportunity services. Preserve necessary old client contracts only if their effects obey the new rules. Keep the new endpoints as the single path for create/edit/review/close; a request body must never set origin, company, verification, or lifecycle state.
+Keep the new endpoints as the single path for create/edit/review/close; a request body must never set origin, company, verification, or lifecycle state. Legacy reads remain for compatibility and retain their existing access checks.
 
 ### P0 — align automatic distribution with the latest product rule
 
@@ -132,6 +130,60 @@ Retain `vacancies` as the canonical advert. Retain `opportunity_shares` as the p
 
 Do these in order. Every phase includes migrations, backend/service tests, UI tests, and audit/privacy checks before the next phase. The ten implementation steps below are the agreed execution sequence; Phase 0 is a prerequisite decision/baseline gate, not an eleventh feature step.
 
+### Phase 0 execution record — repository baseline and decisions
+
+**Status: local Phase 0 complete for the fresh MariaDB development database.** All 33 current entity mappings were reconciled and validated, the opportunity migrations passed twice, and working policy defaults have been selected from the requested workflow. The prior OS database was not preserved, so this does not recover old records. MariaDB is the local development engine; exact Oracle MySQL behavior remains a deployment check only if that is the eventual production engine.
+
+#### Verified repository and environment baseline
+
+| Check | Finding | Consequence |
+|---|---|---|
+| Checkout | Branch `fred`, HEAD `a98d907` (`feat(opportunities): complete placement handoff and document roadmap`). The only untracked path before this record was `docs/BRANCH_ANALYSIS_PLAN.md`. | Keep Phase 0 documentation changes isolated from that unrelated file. |
+| Entity inventory | 33 JPA `@Entity` annotations are present. The opportunity path uses existing `vacancies`, relay/history/attachment tables, `applications`, `placements`, and shared identity/university tables. | Used to validate the generated clean local schema below. |
+| Dev/test datasource | `application-dev.properties` uses in-memory H2 and `create-drop`; tests therefore do not expose MySQL schema drift or existing production rows. | H2 results are not a MySQL baseline or migration rehearsal. |
+| Previous database | The owner confirmed the old OS/database files were not preserved. | There is no recoverable old local database to inspect; the new local database is empty and is not represented as recovered data. |
+| MySQL reachability | TCP connection to `127.0.0.1:3306` was refused; no MySQL environment variables were set in the session. | No prior/live schema, prior data counts, or previously applied migration state can be claimed. |
+| Candidate `backup.sql` | The tracked file contains only 8 table definitions, omits current opportunity/application/placement tables, and includes `DROP TABLE` statements. It also contains data. | It is not a verified current backup and must not be used as the Phase 0 restore/rehearsal source. Do not restore it into a working database. |
+| Isolated local server | MariaDB `11.8.6` was already installed. A private datadir was initialized at `/home/nuera/.local/share/ims-phase0-mariadb/data`; the server is bound to `127.0.0.1:3307`, separate from the inactive system service/default datadir. | This is the selected MySQL-compatible local development server. It can be used without root and does not change the system MySQL service. |
+| Fresh baseline loaded and reconciled | `backend/schema.sql` initially created 22 empty tables. A one-off Hibernate schema update, run without Spring Boot or application runners, brought the database to the current mappings. Hibernate validation then passed for all 33 entity classes; mapped table names matched 33/33, with no missing or extra tables. | Current empty local schema now matches the entity table mappings. The repository snapshot remains an older 22-table artifact; no old user records were restored. |
+| Isolated application database | Created lowercase `internshipmanagementsystem_db` on port `3307` with a database-scoped `ims_phase0_app` user. Connection settings are in `/home/nuera/.config/ims/phase0.env` and client credentials in adjacent mode-600 config files; no credentials are stored in the repository. | The lowercase name follows `.env.example`; the app's tracked default URL still differs in case and port. Set the supplied environment before connecting. |
+| Opportunity migration scripts | `add_opportunity_propagation.sql` adds opportunity fields/relay tables and backfills `OPEN` to `PUBLISHED`; `add_applications.sql` creates the application table/indexes; `link_applications_and_placements_to_adverts.sql` widens nullable company IDs and adds nullable `placements.vacancy_id` plus index. The linkage script says it follows the first two. | These scripts passed the isolated MariaDB rehearsal below. Preserve before/after checks for any database with existing rows; none existed in this fresh database. |
+| Migration rehearsal result | Applied in order: opportunity propagation, applications, then application/placement linkage. All completed without SQL errors and a second pass also completed. The DB now has 33 tables; users, roles, universities, vacancies, applications, placements, and all opportunity relay tables contain zero rows. The nullable company/ad linkage columns and expected indexes exist. Hibernate schema validation passed for all 33 entity classes. | This demonstrates repeatability and entity-table mapping compatibility on MariaDB 11.8.6. Hibernate emitted a non-fatal MySQL-dialect metadata warning (`Unknown column 'RESERVED'`) on MariaDB; exact Oracle MySQL behavior is not claimed. |
+| Rehearsal snapshot | A private schema-only snapshot is at `/home/nuera/.local/share/ims-phase0-mariadb/phase0-after-migrations.sql` (SHA-256 `05b04b0b4672e794c5cfe5452bfc94bae4b82136843598578514c3a72e9a8970`). | It is a reproducible empty current-entity schema snapshot, not a backup of the unrecoverable prior database. |
+| Migration mechanism | SQL migrations are hand-run scripts; the inspected scripts do not form a versioned migration ledger. MySQL properties use Hibernate `ddl-auto=update`. | Establish one controlled schema-change authority and record migration checksums/results; avoid relying on application startup to make unreviewed production schema changes. |
+| Database naming | Tracked properties use `internshipManagementSystem_db`; `.env.example` uses `internshipmanagementsystem_db`. | Confirm the canonical schema name and match case exactly before connecting, especially on case-sensitive MySQL installations. |
+| Database credentials | Tracked property files contain fallback passwords. Values are deliberately omitted here. | Treat them as exposed: database owner should rotate the affected credentials and remove fallback secrets before release. No credential was used or changed during Phase 0. |
+
+The previous local database is unrecoverable because its OS data was not preserved. The new database below is therefore the clean local starting point, not a reconstruction. Do not use `backup.sql` as a substitute. If a separate production database is introduced later, its owner must provide a verified, access-controlled backup and migration history before claiming production compatibility.
+
+#### Decision register and recommended defaults
+
+| Decision | Recommended planning default | Why / implementation impact | Status |
+|---|---|---|---|
+| Which universities receive a central advert? | Super admin selects explicit participating universities per publication. “All participating” expands to a persisted recipient snapshot. Each university can suppress only its own student share, with retained reason/history. | Matches the brief's central publish and independent university opt-out flow. | Working default set from brief. |
+| Who manages university adverts and suppressions? | Separate university opportunity-management authority (publish/review/suppress) from academic supervisor duties. Students and supervisors can recommend; designated university managers approve and publish referrals. | The brief distinguishes university administration, academic supervision, and student referral. Current roles lack this capability split; implement it explicitly. | Working authorization policy set from brief. |
+| Who reviews applications to adverts without a company account? | For registered company adverts, that company reviews. For an external host without an account, the applicant's university opportunity manager reviews completeness and forwards to the named host only with the applicant's explicit consent. The host gets no account/data access by implication. | Supports online submission while preserving a clear privacy boundary for external organizations. | Working default set; implement consent and forwarding records in Step 7. |
+| What is the application packet? | Reuse verified student-profile data and collect the advert-specific required questions/documents. Do not impose a universal CV/transcript checklist; the employer or publishing university declares what is required on each advert. | The brief says requirements vary by company/post. Current `required_attachments` is only descriptive, so Step 7 must make the checklist structured and enforceable. | Working default set from brief. |
+| What does `slots` mean? | `NULL` means no hard capacity cap. A positive integer is the maximum accepted placements. Zero cannot be published. Only accepted applications consume places; rejection/withdrawal does not. External fill closes through an authorized company action. | Directly models the brief's finite places and automatic closure when filled. Acceptance must serialize concurrent decisions. | Working default set from brief. |
+| How should targeting work? | A share always scopes to one university. Optional programme/school/department/year/degree/CGPA criteria are intersected and enforced consistently at feed/detail and apply. Missing required student data triggers profile completion and does not silently qualify the student. Do not expose CGPA targeting until a trustworthy CGPA source exists; the current `Student` entity has no CGPA field. | Aligns university-specific protocols and avoids a false eligibility result; current criteria exceed available profile data. | Working default set; CGPA constraint explicitly deferred until profile source is added. |
+| Deadline rule and timezone? | Deadline date is inclusive through end of day in `Africa/Kampala`; reject applications from the next local calendar day. | Provides one deterministic rule for the `LocalDate` field in the Uganda deployment context. | Working default set. |
+| Which notification channels are in scope? | In-app notices are required; fan-out must be durable/retryable. Email/SMS/push are outside this plan until a channel and consent policy are selected. | The brief requires notices, while current opportunity delivery is in-app and capped. | Working default set. |
+| How are schema changes applied? | Use reviewed migrations and a recorded schema validation. Production should not rely on startup `ddl-auto=update`; local development may keep it. | Prevents unreviewed production DDL drift. | Working default set for release planning. |
+| Canonical local schema name? | Lowercase `internshipmanagementsystem_db`, using the private local environment file. Align production config before deployment. | Matches `.env.example`; avoids the tracked case mismatch on case-sensitive installations. | Set for this local database; production spelling remains a release config task. |
+
+#### Phase 0 exit checklist
+
+- [x] Inventory repository entities, opportunity/application/placement migration files, datasource profiles, migration behavior, and current commit/working-tree boundary.
+- [x] Check the previous local MySQL endpoint and supplied connection settings; confirm the old database is unavailable and was not preserved.
+- [x] Inspect the candidate tracked SQL dump by schema only; reject it as an authoritative backup because it is incomplete and includes destructive table drops.
+- [x] Start an isolated loopback MariaDB instance, create a fresh empty database/user, load the repository's 22-table DDL snapshot, apply the three opportunity/application/linkage migrations twice, then reconcile and validate all 33 current JPA entity mappings without starting application seeders.
+- [x] Verify important columns/indexes and confirm no users or opportunity/application/placement rows were imported; save a mode-600 schema snapshot outside the repository.
+- [x] Set working policy defaults from the user's brief for university distribution/authority, companyless external applications, per-advert application materials, seat capacity, eligibility, deadline, and notifications.
+- [x] Select lowercase database naming for this local instance; use a private environment file to override the inconsistent tracked defaults.
+- [ ] Before deployment only: repeat migration rehearsal on the selected production engine if it is Oracle MySQL rather than MariaDB, rotate/remove tracked credential fallbacks, and align the production schema name.
+
+**Phase 0 is complete for local development on MariaDB.** The clean database has all current 33 entity tables and passes Hibernate schema validation; opportunity migrations pass twice; policy defaults are recorded for Phase 1. No prior data was recovered and none is present. Exact Oracle MySQL compatibility and tracked-secret cleanup are deployment work, not blockers to begin Phase 1 locally.
+
 ### The ten implementation steps
 
 #### Step 1 — Close legacy write bypasses
@@ -143,6 +195,8 @@ Do these in order. Every phase includes migrations, backend/service tests, UI te
 **Depends on:** baseline existing legacy callers and the Phase 0 migration/data review.
 
 **Complete when:** API and UI tests prove legacy callers cannot bypass moderation, cross tenant boundaries, directly set lifecycle/verification, or erase adverts; remaining clients use the opportunity service; old records remain readable and auditable.
+
+**Completed (2026-12-12):** Legacy `POST /api/vacancies`, `PUT /api/vacancies/{id}`, and `DELETE /api/vacancies/{id}` return HTTP 410 and do not mutate data. Central offer creation rejects adverts unless both lifecycle status is `PUBLISHED` and moderation status is `VERIFIED`. A source scan found no active frontend write caller for `/api/vacancies`; legacy reads remain available under their existing access checks. Updated the legacy-route and distribution tests. Focused backend verification passed: 54 tests across `VacancyOwnershipTest`, `OpportunityStatusParseTest`, and `OpportunityOfferTest`.
 
 #### Step 2 — Complete advert evidence and management surfaces
 
@@ -236,7 +290,7 @@ Do these in order. Every phase includes migrations, backend/service tests, UI te
 
 ### Cross-step gates and decisions
 
-Before Step 1 implementation, complete Phase 0: capture existing MySQL schema/data on a backup, establish a representative baseline, and record decisions for participating universities, university publishing/suppression authority, external-advert application reviewers, required application materials, eligibility fields, and slot semantics. These decisions are currently policy dependencies, not settled facts.
+Phase 0 is complete for the fresh local MariaDB database and its policy defaults are recorded above. The prior database was not preserved, so no historical data baseline exists. Before a production rollout, rehearse migrations against a verified production backup and confirm the deployment engine/configuration.
 
 Each step must preserve tenant scoping, retained history, and backward compatibility for existing rows. A step is not complete merely because an entity, endpoint, or form exists: its exit evidence requires an authorized end-to-end path, negative authorization checks, and migration behavior appropriate to the deployment database. Do not claim MySQL readiness from H2-only verification.
 

@@ -35,7 +35,7 @@ import com.jayway.jsonpath.JsonPath;
  *
  * <p>The suite is built around the four questions the plan's Tests column names
  * — super admin only [H6], unknown university → 400, re-offer → 409, and a
- * non-{@code PUBLISHED} advert → 409 — plus the two side effects that make the
+ * non-{@code PUBLISHED} or unverified advert → 409 — plus the two side effects that make the
  * offer real rather than a row: the §9 notification to each offered
  * university's own supervisors, and the §5.10 history row that shows where the
  * relay began.
@@ -324,6 +324,22 @@ class OpportunityOfferTest {
                 .andExpect(status().isConflict());
 
         assertThat(offersFor(pendingId)).isEmpty();
+    }
+
+    @Test
+    void aPublishedButUnverifiedAdvertCannotBeOffered() throws Exception {
+        long uniA = university();
+        long advertId = advert(Vacancy.Status.PUBLISHED);
+        Vacancy advert = vacancyRepository.findById(advertId).orElseThrow();
+        advert.setVerificationStatus(Vacancy.VerificationStatus.UNVERIFIED);
+        vacancyRepository.save(advert);
+
+        mockMvc.perform(post("/api/opportunities/" + advertId + "/offers").with(as(superAdmin()))
+                        .contentType(MediaType.APPLICATION_JSON).content(body(uniA)))
+                .andExpect(status().isConflict());
+
+        assertThat(offersFor(advertId)).isEmpty();
+        assertThat(historyRepository.findByVacancyIdOrderByChangedAtAsc(advertId)).isEmpty();
     }
 
     @Test

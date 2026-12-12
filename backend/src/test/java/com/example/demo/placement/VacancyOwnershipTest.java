@@ -26,9 +26,8 @@ import com.example.demo.company.CompanyRepository;
 import com.example.demo.notification.NotificationRepository;
 
 /**
- * P6 gate (L8): a company owns only its own vacancies — companyId is forced
- * from the session on writes, cross-company updates/deletes are 403, and a
- * new vacancy notifies every admin.
+ * Phase 1: the legacy vacancy write routes are retired for every role. Writes
+ * must use the opportunity lifecycle so they cannot bypass moderation/history.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -73,19 +72,17 @@ class VacancyOwnershipTest {
     }
 
     @Test
-    void companyCreateForcesItsOwnCompanyId() throws Exception {
+    void companyLegacyCreateIsGoneAndDoesNotCreateAnAdvert() throws Exception {
         Long mine = companyId("Force Co");
         Long other = companyId("Other Co");
         RequestPostProcessor me = asCompany("vacforce" + System.nanoTime(), mine);
 
-        String response = mockMvc.perform(post("/api/vacancies").with(me)
+        mockMvc.perform(post("/api/vacancies").with(me)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(vacancyBody(other, "Spoofed vacancy")))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.companyId").value(mine))
-                .andReturn().getResponse().getContentAsString();
-
-        org.assertj.core.api.Assertions.assertThat(response).contains("Spoofed vacancy");
+                .andExpect(status().isGone());
+        org.assertj.core.api.Assertions.assertThat(vacancyRepository.findAll())
+                .noneMatch(v -> "Spoofed vacancy".equals(v.getTitle()));
     }
 
     @Test
@@ -100,12 +97,12 @@ class VacancyOwnershipTest {
         mockMvc.perform(put("/api/vacancies/" + theirs.getId()).with(me)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(vacancyBody(other, "Hijacked title")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isGone());
 
         mockMvc.perform(put("/api/vacancies/" + theirs.getId()).with(me)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(vacancyBody(mine, "Attempted take-over")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isGone());
     }
 
     @Test
@@ -118,11 +115,11 @@ class VacancyOwnershipTest {
                 other, "Kampala", "None", "OPEN", LocalDate.of(2026, 12, 31), LocalDate.now()));
 
         mockMvc.perform(delete("/api/vacancies/" + theirs.getId()).with(me))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isGone());
     }
 
     @Test
-    void companyUpdatesAndDeletesItsOwnVacancy() throws Exception {
+    void companyLegacyUpdateAndDeleteAreGoneAndPreserveTheAdvert() throws Exception {
         Long mine = companyId("Own Co");
         RequestPostProcessor me = asCompany("vacown" + System.nanoTime(), mine);
 
@@ -132,16 +129,18 @@ class VacancyOwnershipTest {
         mockMvc.perform(put("/api/vacancies/" + mineVacancy.getId()).with(me)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(vacancyBody(mine, "Updated my role")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.title").value("Updated my role"))
-                .andExpect(jsonPath("$.companyId").value(mine));
+                .andExpect(status().isGone());
+        org.assertj.core.api.Assertions.assertThat(vacancyRepository.findById(mineVacancy.getId()))
+                .get().extracting(Vacancy::getTitle).isEqualTo("My role");
 
         mockMvc.perform(delete("/api/vacancies/" + mineVacancy.getId()).with(me))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isGone());
+        org.assertj.core.api.Assertions.assertThat(vacancyRepository.findById(mineVacancy.getId()))
+                .isPresent();
     }
 
     @Test
-    void adminCanManageAnyVacancy() throws Exception {
+    void adminLegacyWritesAreAlsoGoneAndCannotChangeOwnershipOrDelete() throws Exception {
         RequestPostProcessor admin = user("vacadmin" + System.nanoTime())
                 .authorities(new SimpleGrantedAuthority("ADMIN"));
 
@@ -152,15 +151,16 @@ class VacancyOwnershipTest {
         mockMvc.perform(put("/api/vacancies/" + anyones.getId()).with(admin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(vacancyBody(999L, "Admin edited")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.companyId").value(999));
+                .andExpect(status().isGone());
 
         mockMvc.perform(delete("/api/vacancies/" + anyones.getId()).with(admin))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isGone());
+        org.assertj.core.api.Assertions.assertThat(vacancyRepository.findById(anyones.getId()))
+                .get().extracting(Vacancy::getCompanyId).isEqualTo(anyones.getCompanyId());
     }
 
     @Test
-    void newVacancyNotifiesAllAdmins() throws Exception {
+    void retiredLegacyCreateDoesNotSendAFalsePublicationNotice() throws Exception {
         Long mine = companyId("Notify Co");
         RequestPostProcessor me = asCompany("vacnotify" + System.nanoTime(), mine);
         Long adminId = userRepository.findByUsername("admin").orElseThrow().getId();
@@ -168,11 +168,11 @@ class VacancyOwnershipTest {
         mockMvc.perform(post("/api/vacancies").with(me)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(vacancyBody(mine, "Announced role")))
-                .andExpect(status().isCreated());
+                .andExpect(status().isGone());
 
         org.assertj.core.api.Assertions.assertThat(
                 notificationRepository.findByRecipientUserIdAndReadFalseOrderByCreatedAtDesc(adminId))
-                .anyMatch(n -> "NEW_VACANCY".equals(n.getType())
-                        && n.getLink() != null && n.getLink().contains("/admin/marketplace"));
+                .noneMatch(n -> "NEW_VACANCY".equals(n.getType())
+                        && n.getBody() != null && n.getBody().contains("Announced role"));
     }
 }

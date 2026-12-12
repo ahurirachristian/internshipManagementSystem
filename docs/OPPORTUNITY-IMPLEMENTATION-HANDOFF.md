@@ -25,7 +25,15 @@ The full execution plan is now documented in [OPPORTUNITY-END-TO-END-BLUEPRINT.m
 9. Complete placement handoff and reliable, retryable notification delivery.
 10. Rehearse and release MySQL migrations with backup and recovery steps.
 
-Phase 0 in the blueprint is a prerequisite decision and baseline gate, not an extra implementation step. It records unresolved product and deployment choices (participating universities, university permissions, reviewer ownership, required application materials, eligibility semantics, slot meaning, and MySQL baseline). This turn documents the plan only; it does not implement these ten steps or change runtime behavior.
+Phase 0 in the blueprint is a prerequisite decision and baseline gate, not an extra implementation step. It records working defaults for participating universities, university permissions, reviewer ownership, required application materials, eligibility semantics, slot meaning, deadline handling, and notifications. These are planning defaults derived from the user's product brief; implementation must enforce them and must not treat them as existing runtime behavior.
+
+### Phase 0 progress
+
+The local Phase 0 gates are complete. An isolated MariaDB 11.8.6 instance runs on loopback port `3307`, with empty database `internshipmanagementsystem_db`. The repository's 22-table `backend/schema.sql` was used as the initial DDL; the three opportunity/application/linkage migrations were applied twice, then a one-off Hibernate schema update reconciled the database to the current mappings. Hibernate validation passed for all 33 entity classes, with a 33/33 table-name match and no missing or extra mapped tables. No Spring application startup or account seeder ran, and the database contains no recovered prior records. Working product policy defaults are recorded in the blueprint for Phase 1. This validates the local MariaDB setup, not Oracle MySQL. The tracked `backup.sql` remains an incomplete eight-table legacy dump with `DROP TABLE` statements; do not restore it. If production will use Oracle MySQL, repeat the migration rehearsal there before deployment; also remove tracked credential fallbacks and align production schema naming before release.
+
+### Phase 1 progress
+
+The legacy `/api/vacancies` POST, PUT, and DELETE routes now return HTTP 410 and cannot write or physically delete adverts. Super-admin distribution requires both `PUBLISHED` lifecycle state and `VERIFIED` moderation state. A source scan found no active frontend write caller for these legacy endpoints. Phase 1 is complete. Focused backend verification passed: 54 tests across `VacancyOwnershipTest`, `OpportunityStatusParseTest`, and `OpportunityOfferTest`.
 
 ## Verification done in this continuation
 
@@ -48,7 +56,7 @@ Company-backed applications continue to be reviewed by their owning company. For
 
 When an authorized company or the applicant's university accepts an application, the transaction now creates an `OFFERED` placement with the source `vacancy_id`, student, university, and company id when one exists. The university's existing approval action then assigns a supervisor. The student's own placement response includes a safe opportunity snapshot (title, host, dates, work mode, stipend, and deliverables) for the placement card. Existing placements remain valid with null `vacancy_id`; external-host placements also have null `company_id`.
 
-For existing MySQL installations, apply `backend/migration/link_applications_and_placements_to_adverts.sql` after the opportunity and applications migrations. It makes application and placement company ids nullable where needed, adds `placements.vacancy_id`, and creates its index. The H2 dev/test profiles use Hibernate schema generation. The migration has not been applied to MySQL: no MySQL server was listening at `127.0.0.1:3306` during this work. Do not treat H2 schema generation as proof that the production MySQL migration ran.
+For existing MySQL installations, apply `backend/migration/link_applications_and_placements_to_adverts.sql` after the opportunity and applications migrations. It makes application and placement company ids nullable where needed, adds `placements.vacancy_id`, and creates its index. The H2 dev/test profiles use Hibernate schema generation. The three migrations have been rehearsed on the isolated MariaDB database described above; this is not proof of Oracle MySQL compatibility or that a production database was migrated.
 
 ### Relay history and published edits (S8.2)
 

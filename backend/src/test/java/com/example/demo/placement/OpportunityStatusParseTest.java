@@ -28,10 +28,9 @@ import com.example.demo.auth.UserRepository;
 /**
  * Step S1.7: the parse boundary for the advert status vocabulary (plan §5.6).
  *
- * <p>{@code "OPEN"} has to keep meaning "live and appliable" after the column became
- * an enum, because three different things still produce it and none of them are being
- * rewritten: every row in the production database, every {@code POST /api/vacancies}
- * body a client sends, and every existing test fixture.
+ * <p>{@code "OPEN"} remains a supported legacy database/value alias for
+ * {@code PUBLISHED}. Legacy {@code /api/vacancies} writes are retired; only the
+ * opportunity API may create or change adverts.
  *
  * <p>So the alias is pinned here from both directions. It has to resolve
  * ({@code "OPEN"} → {@code PUBLISHED}) and it has to be the <i>only</i> thing it
@@ -104,38 +103,30 @@ class OpportunityStatusParseTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    // --- The parse is reachable over HTTP, and is a 400 there ---
+    // --- Legacy write route is retired regardless of submitted status ---
 
     @Test
-    void anUnknownStatusOnTheWireIsAFourHundredNotAFiveHundred() throws Exception {
-        // §5.6 consequence 2, made deliberately: an unrecognised status used to be a
-        // 409 from the apply gate, indistinguishable from a closed advert. It is now
-        // caught where it arrives, before any advert exists to apply to.
+    void unknownStatusCannotUseTheRetiredLegacyWriteRoute() throws Exception {
         mockMvc.perform(post("/api/vacancies").with(asAdmin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(vacancyBody("BANANA")))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isGone());
     }
 
     @Test
-    void theLegacyOpenAliasIsAcceptedOnTheWire() throws Exception {
-        // The other half: an existing client still posting "status":"OPEN" must keep
-        // working. If the alias only worked through the constructor, every real client
-        // would be broken by this step.
+    void legacyOpenStatusCannotUseTheRetiredWriteRoute() throws Exception {
         mockMvc.perform(post("/api/vacancies").with(asAdmin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(vacancyBody("OPEN")))
-                .andExpect(status().isCreated());
+                .andExpect(status().isGone());
     }
 
     @Test
-    void aPublishedAdvertIsAcceptedOnTheWireToo() throws Exception {
-        // The spelling that replaces OPEN, so the new vocabulary is proven end to end
-        // and not only through the enum.
+    void publishedStatusCannotUseTheRetiredWriteRoute() throws Exception {
         mockMvc.perform(post("/api/vacancies").with(asAdmin())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(vacancyBody("PUBLISHED")))
-                .andExpect(status().isCreated());
+                .andExpect(status().isGone());
     }
 
     // --- The apply gate's vocabulary ---

@@ -427,9 +427,9 @@ public class OpportunityService {
      * <p>Order matters and is the same three questions the S2.1 engine asks:
      * role first ({@code super_admin} flag, 403 — a plain {@code ADMIN} passes
      * the controller's authority gate and is refused here [H6]), then the
-     * advert itself (404 when it does not exist, **409 when it is not
-     * {@code PUBLISHED}** — an unmoderated or dead advert is not ours to
-     * broadcast), then the body: every id must name a real university (400,
+     * advert itself (404 when it does not exist, **409 unless it is both
+     * {@code PUBLISHED} and {@code VERIFIED}** — an unmoderated or dead advert
+     * is not ours to broadcast), then the body: every id must name a real university (400,
      * checked for the whole batch **before** anything is written so a bad id
      * cannot leave a half-made broadcast), and any pair the unique constraint
      * already holds is a 409 rather than a duplicate row two inboxes would
@@ -453,6 +453,10 @@ public class OpportunityService {
         if (advert.getStatus() != Vacancy.Status.PUBLISHED) {
             throw new IllegalStateException(
                     "Only a published opportunity can be offered to universities.");
+        }
+        if (advert.getVerificationStatus() != Vacancy.VerificationStatus.VERIFIED) {
+            throw new IllegalStateException(
+                    "Only a verified opportunity can be offered to universities.");
         }
 
         List<Long> targets = request.universityIds() == null
