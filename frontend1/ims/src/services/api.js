@@ -547,6 +547,16 @@ export async function createOpportunity(payload) {
   return parseResponse(response);
 }
 
+export async function updateOpportunity(id, payload) {
+  const response = await fetch(`${API_ROOT}/api/opportunities/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  return parseResponse(response);
+}
+
 // Super-admin moderation inbox (S4.1): PENDING_REVIEW + UNVERIFIED rows.
 export async function fetchOpportunityInbox() {
   const response = await fetch(`${API_ROOT}/api/opportunities/inbox`, {

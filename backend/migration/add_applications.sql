@@ -35,7 +35,7 @@
 CREATE TABLE IF NOT EXISTS applications (
     id BIGINT NOT NULL AUTO_INCREMENT,
     vacancy_id BIGINT NOT NULL,
-    company_id BIGINT NOT NULL,
+    company_id BIGINT NULL,
     student_id BIGINT NOT NULL,
     status VARCHAR(32) NOT NULL DEFAULT 'SUBMITTED',
     created_at DATETIME(6) NULL,

@@ -17,6 +17,8 @@ jest.mock('../../services/api', () => ({
   fetchOfferInbox: jest.fn(),
   respondToOffer: jest.fn(),
   fetchSubmissionQueue: jest.fn(),
+  fetchApplications: jest.fn(),
+  transitionApplication: jest.fn(),
   respondToSubmission: jest.fn(),
   shareOpportunity: jest.fn(),
 }));
@@ -33,6 +35,8 @@ const {
   fetchOfferInbox,
   respondToOffer,
   fetchSubmissionQueue,
+  fetchApplications,
+  transitionApplication,
   respondToSubmission,
   shareOpportunity,
 } = require('../../services/api');
@@ -93,6 +97,31 @@ const ACCEPTED_OFFER = {
 };
 
 describe('OfferInbox', () => {
+  beforeEach(() => {
+    fetchApplications.mockResolvedValue([]);
+    transitionApplication.mockImplementation((id, status) => Promise.resolve({ id, status }));
+  });
+
+  test('university reviews external applications and acceptance creates the placement handoff', async () => {
+    fetchApplications.mockResolvedValue([{
+      id: 91,
+      vacancyId: 19,
+      vacancyTitle: 'Community research placement',
+      status: 'SHORTLISTED',
+      firstName: 'Ada',
+      lastName: 'Applicant',
+      studentNumber: 'AS-91',
+      degreeProgram: 'BSc CS',
+    }]);
+    render(<OfferInbox />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept application 91' }));
+
+    await waitFor(() => expect(transitionApplication).toHaveBeenCalledWith(91, 'ACCEPTED'));
+    expect(await screen.findByRole('status')).toHaveTextContent(/placement offer is ready for supervisor assignment/);
+    expect(screen.getByText('ACCEPTED')).toBeInTheDocument();
+  });
+
   test('lists this university offers with provenance and status', async () => {
     fetchOfferInbox.mockResolvedValue(TWO_OFFERS);
     render(<OfferInbox />);

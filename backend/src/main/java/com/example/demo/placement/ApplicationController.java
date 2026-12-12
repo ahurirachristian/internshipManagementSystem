@@ -32,13 +32,13 @@ import com.example.demo.auth.UserRepository;
  *       scope first (404 outside it), then the closed transition map (409).</li>
  * </ul>
  *
- * <p>Deliberate exclusions (PC9): SUPERVISOR and INDUSTRIAL_SUPERVISOR are
- * not in the class-level authorities — applicant PII is a company/admin
- * concern, and a university supervisor has no seat at this table.
+ * <p>University supervisors see only applications for company-less adverts
+ * from their own university. Company adverts remain in the company/admin scope;
+ * industrial supervisors never receive applicant PII.
  */
 @RestController
 @RequestMapping("/api/applications")
-@PreAuthorize("hasAnyAuthority('ADMIN', 'COMPANY', 'STUDENT')")
+@PreAuthorize("hasAnyAuthority('ADMIN', 'COMPANY', 'SUPERVISOR', 'STUDENT')")
 public class ApplicationController {
 
     private final ApplicationService applicationService;

@@ -15,7 +15,9 @@ import java.time.LocalDateTime;
  *
  * <p>Links are stored as plain ids on purpose, mirroring {@link Placement}:
  * {@code vacancyId} points at the {@link Vacancy}, {@code companyId} is copied
- * from the vacancy at apply time (never taken from a request body — L8), and
+ * from the vacancy at apply time (never taken from a request body — L8). It is
+ * null for externally sourced adverts; those applications are reviewed by the
+ * student's university supervisor.
  * {@code studentId} is the {@code students} row resolved from the acting
  * account.
  *
@@ -54,7 +56,7 @@ public class Application {
     @Column(name = "vacancy_id", nullable = false)
     private Long vacancyId;
 
-    @Column(name = "company_id", nullable = false)
+    @Column(name = "company_id")
     private Long companyId;
 
     @Column(name = "student_id", nullable = false)

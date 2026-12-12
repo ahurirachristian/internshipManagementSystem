@@ -6,6 +6,7 @@ import {
   fetchOpportunityFeed,
 } from '../../services/api';
 import OpportunityCard from '../ui/OpportunityCard';
+import OpportunityHistory from './OpportunityHistory';
 
 /**
  * S7.2 (opportunity plan §8.8): the student's opportunity tab — the scoped
@@ -136,6 +137,7 @@ export default function OpportunitiesSection() {
                             : 'Apply'}
                       </button>
                     </div>
+                    <OpportunityHistory opportunityId={item.id} />
                   </OpportunityCard>
                 </li>
               );

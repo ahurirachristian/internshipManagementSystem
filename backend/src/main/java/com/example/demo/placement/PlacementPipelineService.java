@@ -33,6 +33,7 @@ public class PlacementPipelineService {
     private static final Logger log = LoggerFactory.getLogger(PlacementPipelineService.class);
 
     private final PlacementRepository placementRepository;
+    private final VacancyRepository vacancyRepository;
     private final StudentRepository studentRepository;
     private final UserRepository userRepository;
     private final CompanyRepository companyRepository;
@@ -41,12 +42,14 @@ public class PlacementPipelineService {
     private final AuditLogService auditLogService;
     private final PlacementStatusHistoryRepository placementStatusHistoryRepository;
 
-    public PlacementPipelineService(PlacementRepository placementRepository, StudentRepository studentRepository,
+    public PlacementPipelineService(PlacementRepository placementRepository, VacancyRepository vacancyRepository,
+            StudentRepository studentRepository,
             UserRepository userRepository, CompanyRepository companyRepository,
             UniversitySupervisorRepository universitySupervisorRepository,
             NotificationService notificationService, AuditLogService auditLogService,
             PlacementStatusHistoryRepository placementStatusHistoryRepository) {
         this.placementRepository = placementRepository;
+        this.vacancyRepository = vacancyRepository;
         this.studentRepository = studentRepository;
         this.userRepository = userRepository;
         this.companyRepository = companyRepository;
@@ -83,6 +86,59 @@ public class PlacementPipelineService {
         notifyUniversitySupervisorsAndAdmins(saved, student, actor.getCompanyId(), offerNote);
         auditLogService.log(actor.getUsername(), actor.getRole().name(), "PLACEMENT_OFFER", "Placement",
                 "Offer for studentId " + student.getId() + " at companyId " + actor.getCompanyId(), null);
+        return saved;
+    }
+
+    /**
+     * An accepted application becomes an OFFERED placement linked to its source
+     * advert. Company adverts are accepted by their owning company; adverts
+     * without a company account are accepted by the applicant's university.
+     */
+    @Transactional
+    public Placement createFromAcceptedApplication(UserEntity actor, Application application,
+            Vacancy vacancy, Student student) {
+        if (application.getStatus() != Application.Status.ACCEPTED
+                || !application.getVacancyId().equals(vacancy.getId())
+                || !application.getStudentId().equals(student.getId())) {
+            throw new IllegalArgumentException("The accepted application does not match its advert and student.");
+        }
+        if ("COMPANY".equals(actor.getRole().name())) {
+            if (vacancy.getCompanyId() == null || !vacancy.getCompanyId().equals(actor.getCompanyId())) {
+                throw new org.springframework.security.access.AccessDeniedException(
+                        "Only the advert's company can accept its application.");
+            }
+        } else if ("SUPERVISOR".equals(actor.getRole().name())) {
+            if (vacancy.getCompanyId() != null || actor.getUniversityId() == null
+                    || !actor.getUniversityId().equals(student.getUniversityId())) {
+                throw new org.springframework.security.access.AccessDeniedException(
+                        "Only the applicant's university can accept an externally sourced advert.");
+            }
+        } else if (!isAdminLike(actor)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Only the application reviewer can create its placement.");
+        }
+
+        Placement existing = placementRepository.findByVacancyIdAndStudentId(vacancy.getId(), student.getId())
+                .orElse(null);
+        if (existing != null) {
+            return existing;
+        }
+
+        Placement placement = new Placement();
+        placement.setStudentId(student.getId());
+        placement.setCompanyId(vacancy.getCompanyId());
+        placement.setVacancyId(vacancy.getId());
+        placement.setUniversityId(student.getUniversityId());
+        placement.setUniversitySupervisor("Pending");
+        placement.setCompanySupervisor("Pending");
+        placement.setStatus(Placement.Status.OFFERED);
+        placement.setOfferedAt(LocalDateTime.now());
+        Placement saved = placementRepository.save(placement);
+
+        recordHistory(saved, null, Placement.Status.OFFERED, actor.getUsername());
+        notifyUniversitySupervisorsAndAdmins(saved, student, vacancy.getCompanyId(), null);
+        auditLogService.log(actor.getUsername(), actor.getRole().name(), "PLACEMENT_FROM_APPLICATION", "Placement",
+                "Placement " + saved.getId() + " created from accepted application " + application.getId(), null);
         return saved;
     }
 
@@ -219,10 +275,12 @@ public class PlacementPipelineService {
         if (student != null) {
             recipients.add(student.getUserId());
         }
-        userRepository.findByCompanyId(placement.getCompanyId()).stream()
-                .filter(u -> "COMPANY".equals(u.getRole().name()))
-                .map(UserEntity::getId)
-                .forEach(recipients::add);
+        if (placement.getCompanyId() != null) {
+            userRepository.findByCompanyId(placement.getCompanyId()).stream()
+                    .filter(u -> "COMPANY".equals(u.getRole().name()))
+                    .map(UserEntity::getId)
+                    .forEach(recipients::add);
+        }
         notificationService.notify(recipients, "PLACEMENT_REJECTED",
                 "Placement offer declined",
                 student != null
@@ -330,8 +388,7 @@ public class PlacementPipelineService {
      */
     private void notifyInternshipMilestone(Placement saved, Student student, boolean started) {
         String type = started ? "PLACEMENT_STARTED" : "PLACEMENT_COMPLETED";
-        String company = companyRepository.findById(saved.getCompanyId())
-                .map(c -> c.getName() != null ? c.getName() : "a company").orElse("a company");
+        String company = organizationName(saved);
         String studentName = student != null
                 ? student.getFirstName() + " " + student.getLastName()
                 : "A student";
@@ -369,8 +426,9 @@ public class PlacementPipelineService {
 
     private void notifyUniversitySupervisorsAndAdmins(Placement saved, Student student, Long companyId,
             String offerNote) {
-        String company = companyRepository.findById(companyId)
-                .map(c -> c.getName() != null ? c.getName() : "a company").orElse("a company");
+        String company = companyId == null ? organizationName(saved)
+                : companyRepository.findById(companyId).map(c -> c.getName() != null ? c.getName() : "a company")
+                        .orElse("a company");
         String studentName = student.getFirstName() + " " + student.getLastName();
         List<Long> recipients = new ArrayList<>();
         if (student.getUniversityId() != null) {
@@ -387,8 +445,7 @@ public class PlacementPipelineService {
     }
 
     private void notifyApproval(Placement saved, Student student, UniversitySupervisor supervisor) {
-        String company = companyRepository.findById(saved.getCompanyId())
-                .map(c -> c.getName() != null ? c.getName() : "a company").orElse("a company");
+        String company = organizationName(saved);
         String supervisorName = (supervisor.getFirstName() + " " + supervisor.getLastName()).trim();
         String studentName = student != null
                 ? student.getFirstName() + " " + student.getLastName()
@@ -400,7 +457,8 @@ public class PlacementPipelineService {
                 "You are placed at " + company + " — your university supervisor is " + supervisorName + ".",
                 "/student/dashboard");
 
-        List<Long> companyRecipients = userRepository.findByCompanyId(saved.getCompanyId()).stream()
+        List<Long> companyRecipients = saved.getCompanyId() == null ? List.of()
+                : userRepository.findByCompanyId(saved.getCompanyId()).stream()
                 .filter(u -> "COMPANY".equals(u.getRole().name()))
                 .map(UserEntity::getId)
                 .toList();
@@ -412,5 +470,20 @@ public class PlacementPipelineService {
         notificationService.notify(List.of(supervisor.getUserId()), "PLACEMENT_APPROVED",
                 "You supervise a new student",
                 "You supervise " + studentName + " at " + company + ".", "/university/placements");
+    }
+
+    private String organizationName(Placement placement) {
+        if (placement.getCompanyId() != null) {
+            return companyRepository.findById(placement.getCompanyId())
+                    .map(c -> c.getName() != null ? c.getName() : "a company")
+                    .orElse("a company");
+        }
+        if (placement.getVacancyId() != null) {
+            return vacancyRepository.findById(placement.getVacancyId())
+                    .map(Vacancy::getExternalOrgName)
+                    .filter(name -> name != null && !name.isBlank())
+                    .orElse("the host organisation");
+        }
+        return "the host organisation";
     }
 }

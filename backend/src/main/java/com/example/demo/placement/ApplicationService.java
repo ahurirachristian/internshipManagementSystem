@@ -62,16 +62,19 @@ public class ApplicationService {
     private final UserRepository userRepository;
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
+    private final PlacementPipelineService placementPipelineService;
 
     public ApplicationService(ApplicationRepository applicationRepository, VacancyRepository vacancyRepository,
             StudentRepository studentRepository, UserRepository userRepository,
-            NotificationService notificationService, AuditLogService auditLogService) {
+            NotificationService notificationService, AuditLogService auditLogService,
+            PlacementPipelineService placementPipelineService) {
         this.applicationRepository = applicationRepository;
         this.vacancyRepository = vacancyRepository;
         this.studentRepository = studentRepository;
         this.userRepository = userRepository;
         this.notificationService = notificationService;
         this.auditLogService = auditLogService;
+        this.placementPipelineService = placementPipelineService;
     }
 
     /**
@@ -105,7 +108,7 @@ public class ApplicationService {
         application.setStudentId(student.getId());
         Application saved = applicationRepository.save(application);
 
-        notifyCompany(saved, vacancy, student, note);
+        notifyReviewer(saved, vacancy, student, note);
         auditLogService.log(actor.getUsername(), actor.getRole().name(), "APPLICATION_SUBMITTED", "Application",
                 "Application " + saved.getId() + " submitted for vacancy " + vacancy.getId(), null);
         return toDto(saved, vacancy, student);
@@ -132,14 +135,18 @@ public class ApplicationService {
             throw new AccessDeniedException("Only the applicant can withdraw an application.");
         }
 
+        Vacancy vacancy = vacancyRepository.findById(application.getVacancyId()).orElse(null);
+        Student student = studentRepository.findById(application.getStudentId()).orElse(null);
         application.setStatus(target);
         Application saved = applicationRepository.save(application);
+
+        if (target == Application.Status.ACCEPTED && vacancy != null && student != null) {
+            placementPipelineService.createFromAcceptedApplication(actor, saved, vacancy, student);
+        }
 
         notifyApplicant(saved, target);
         auditLogService.log(actor.getUsername(), actor.getRole().name(), "APPLICATION_STATUS", "Application",
                 "Application " + saved.getId() + ": " + current + " -> " + target, null);
-        Vacancy vacancy = vacancyRepository.findById(saved.getVacancyId()).orElse(null);
-        Student student = studentRepository.findById(saved.getStudentId()).orElse(null);
         return toDto(saved, vacancy, student);
     }
 
@@ -154,6 +161,9 @@ public class ApplicationService {
         return switch (scopeOf(actor)) {
             case ADMIN -> applicationRepository.findAll();
             case COMPANY -> applicationRepository.findByCompanyId(requireCompanyId(actor));
+            case SUPERVISOR -> actor.getUniversityId() == null
+                    ? List.of()
+                    : applicationRepository.findExternalApplicationsForUniversity(actor.getUniversityId());
             case STUDENT -> {
                 Student student = studentRepository.findByUserId(actor.getId()).orElse(null);
                 yield student == null ? List.of() : applicationRepository.findByStudentId(student.getId());
@@ -171,7 +181,7 @@ public class ApplicationService {
         return ApplicationFunnelDto.of(grouped, rows.size());
     }
 
-    private enum Scope { ADMIN, COMPANY, STUDENT }
+    private enum Scope { ADMIN, COMPANY, SUPERVISOR, STUDENT }
 
     private Scope scopeOf(UserEntity actor) {
         if (Boolean.TRUE.equals(actor.getSuperAdmin()) || "ADMIN".equals(actor.getRole().name())) {
@@ -179,6 +189,9 @@ public class ApplicationService {
         }
         if ("COMPANY".equals(actor.getRole().name())) {
             return Scope.COMPANY;
+        }
+        if ("SUPERVISOR".equals(actor.getRole().name())) {
+            return Scope.SUPERVISOR;
         }
         return Scope.STUDENT;
     }
@@ -204,6 +217,15 @@ public class ApplicationService {
         }
         if ("COMPANY".equals(actor.getRole().name())) {
             if (actor.getCompanyId() == null || !actor.getCompanyId().equals(application.getCompanyId())) {
+                throw new NoSuchElementException("Application not found.");
+            }
+            return application;
+        }
+        if ("SUPERVISOR".equals(actor.getRole().name())) {
+            Student applicant = studentRepository.findById(application.getStudentId()).orElse(null);
+            if (application.getCompanyId() != null || applicant == null
+                    || actor.getUniversityId() == null
+                    || !actor.getUniversityId().equals(applicant.getUniversityId())) {
                 throw new NoSuchElementException("Application not found.");
             }
             return application;
@@ -256,16 +278,28 @@ public class ApplicationService {
                 email);
     }
 
-    private void notifyCompany(Application saved, Vacancy vacancy, Student student, String note) {
-        List<Long> recipients = userRepository.findByCompanyId(saved.getCompanyId()).stream()
-                .filter(u -> "COMPANY".equals(u.getRole().name()))
-                .map(UserEntity::getId)
-                .toList();
+    private void notifyReviewer(Application saved, Vacancy vacancy, Student student, String note) {
+        List<Long> recipients;
+        String link;
+        if (saved.getCompanyId() != null) {
+            recipients = userRepository.findByCompanyId(saved.getCompanyId()).stream()
+                    .filter(u -> "COMPANY".equals(u.getRole().name()))
+                    .map(UserEntity::getId)
+                    .toList();
+            link = "/company/dashboard";
+        } else {
+            recipients = student.getUniversityId() == null ? List.of()
+                    : userRepository.findByUniversityIdAndRole(student.getUniversityId(),
+                            com.example.demo.auth.Role.SUPERVISOR).stream()
+                            .map(UserEntity::getId)
+                            .toList();
+            link = "/university/opportunities";
+        }
         String studentName = student.getFirstName() + " " + student.getLastName();
         String body = studentName + " applied for \"" + vacancyTitle(vacancy) + "\"."
                 + (note != null && !note.isBlank() ? " Note: " + note.trim() : "");
         notificationService.notify(recipients, "APPLICATION_SUBMITTED", "New application received", body,
-                "/company/dashboard");
+                link);
     }
 
     private void notifyApplicant(Application saved, Application.Status target) {

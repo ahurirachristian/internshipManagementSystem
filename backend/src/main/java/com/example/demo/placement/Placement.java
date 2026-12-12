@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.LocalDateTime;
 
 @Entity
@@ -31,12 +32,16 @@ public class Placement {
     @Column(nullable = false)
     private Long studentId;
 
-    @Column(nullable = false)
+    @Column
     private Long companyId;
 
     /** S8.1: source advert, nullable for placements created before advert linking. */
     @Column(name = "vacancy_id")
     private Long vacancyId;
+
+    /** Enriched only on the authenticated student's own-placement response. */
+    @Transient
+    private PlacementOpportunitySnapshot opportunity;
 
     @Column(name = "university_id", nullable = true)
     private Long universityId;
@@ -129,6 +134,14 @@ public class Placement {
 
     public void setVacancyId(Long vacancyId) {
         this.vacancyId = vacancyId;
+    }
+
+    public PlacementOpportunitySnapshot getOpportunity() {
+        return opportunity;
+    }
+
+    public void setOpportunity(PlacementOpportunitySnapshot opportunity) {
+        this.opportunity = opportunity;
     }
 
     public Long getUniversityId() {

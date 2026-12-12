@@ -75,6 +75,9 @@ class ApplicationLifecycleTest {
     private ApplicationRepository applicationRepository;
 
     @Autowired
+    private PlacementRepository placementRepository;
+
+    @Autowired
     private NotificationRepository notificationRepository;
 
     @Autowired
@@ -425,7 +428,7 @@ class ApplicationLifecycleTest {
     }
 
     @Test
-    void supervisorsAreNotPartOfTheApplicationsSurface() throws Exception {
+    void universitySupervisorsCannotReviewCompanyApplications() throws Exception {
         Long companyId = createCompany("No Supervisor Co " + suffix());
         Vacancy vacancy = openVacancy(companyId, "Guarded Role");
         Student student = createStudent();
@@ -438,11 +441,61 @@ class ApplicationLifecycleTest {
         RequestPostProcessor asSupervisor = as(supervisor);
 
         mockMvc.perform(get("/api/applications").with(asSupervisor))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
         mockMvc.perform(get("/api/applications/" + applicationId).with(asSupervisor))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/applications/funnel").with(asSupervisor))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void universityReviewsExternalApplicationsAndAcceptanceCreatesLinkedPlacement() throws Exception {
+        Vacancy external = vacancy(null, "External research placement", "OPEN");
+        external.setExternalOrgName("Community Research Lab");
+        external = vacancyRepository.save(external);
+        Student student = createStudent();
+        UserEntity supervisor = new UserEntity("extsup" + suffix(), "hash", Role.SUPERVISOR);
+        supervisor.setUniversityId(uniA());
+        supervisor.setMustChangePassword(false);
+        supervisor = userRepository.save(supervisor);
+
+        long applicationId = readId(apply(asThisStudent(student), external.getId()));
+        assertThat(applicationRepository.findById(applicationId).orElseThrow().getCompanyId()).isNull();
+
+        mockMvc.perform(get("/api/applications").with(as(supervisor)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].vacancyTitle").value("External research placement"));
+
+        UserEntity otherUniversity = new UserEntity("extother" + suffix(), "hash", Role.SUPERVISOR);
+        otherUniversity.setUniversityId(userRepository.findByUsername("kyu").orElseThrow().getUniversityId());
+        otherUniversity.setMustChangePassword(false);
+        otherUniversity = userRepository.save(otherUniversity);
+        mockMvc.perform(get("/api/applications").with(as(otherUniversity)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        mockMvc.perform(get("/api/applications/" + applicationId).with(as(otherUniversity)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/applications").with(asCompany(createCompany("External applicant scope"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+
+        transition(as(supervisor), applicationId, "REVIEWING");
+        transition(as(supervisor), applicationId, "SHORTLISTED");
+        transition(as(supervisor), applicationId, "ACCEPTED");
+
+        Placement placement = placementRepository.findByVacancyIdAndStudentId(external.getId(), student.getId())
+                .orElseThrow();
+        assertThat(placement.getCompanyId()).isNull();
+        assertThat(placement.getStatus()).isEqualTo(Placement.Status.OFFERED);
+        assertThat(placement.getUniversityId()).isEqualTo(student.getUniversityId());
+
+        mockMvc.perform(get("/api/placements/me").with(asThisStudent(student)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vacancyId").value(external.getId()))
+                .andExpect(jsonPath("$.opportunity.title").value("External research placement"))
+                .andExpect(jsonPath("$.opportunity.externalOrgName").value("Community Research Lab"));
     }
 
     @Test

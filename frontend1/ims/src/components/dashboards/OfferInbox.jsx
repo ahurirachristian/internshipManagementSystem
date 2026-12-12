@@ -30,9 +30,12 @@ import { useEffect, useState } from 'react';
 import DashboardLayout from '../DashboardLayout';
 import { AlertCircle, FileText, X } from 'lucide-react';
 import { CONTROL_CLASS } from '../ui/formControls';
+import OpportunityHistory from './OpportunityHistory';
 import {
   fetchOfferInbox,
   fetchSubmissionQueue,
+  fetchApplications,
+  transitionApplication,
   respondToOffer,
   respondToSubmission,
   shareOpportunity,
@@ -73,6 +76,7 @@ function buildTarget(programmeIds, departmentIds, yearsOfStudy) {
 export default function OfferInbox() {
   const [items, setItems] = useState([]);
   const [submissions, setSubmissions] = useState([]);
+  const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -94,13 +98,15 @@ export default function OfferInbox() {
     let cancelled = false;
     (async () => {
       try {
-        const [offersData, submissionsData] = await Promise.all([
+        const [offersData, submissionsData, applicationData] = await Promise.all([
           fetchOfferInbox(),
           fetchSubmissionQueue(),
+          fetchApplications(),
         ]);
         if (!cancelled) {
           setItems(Array.isArray(offersData) ? offersData : []);
           setSubmissions(Array.isArray(submissionsData) ? submissionsData : []);
+          setApplications(Array.isArray(applicationData) ? applicationData : []);
         }
       } catch (err) {
         if (!cancelled) setError(err.message || 'Unable to load the inbox.');
@@ -112,6 +118,23 @@ export default function OfferInbox() {
       cancelled = true;
     };
   }, []);
+
+  async function updateApplication(application, status) {
+    setSubmitting(true);
+    setError('');
+    try {
+      const updated = await transitionApplication(application.id, status);
+      setApplications((previous) => previous.map((row) =>
+        row.id === application.id ? { ...row, ...updated } : row));
+      setNotice(status === 'ACCEPTED'
+        ? `Application for “${application.vacancyTitle}” accepted. A placement offer is ready for supervisor assignment.`
+        : `Application for “${application.vacancyTitle}” is now ${status}.`);
+    } catch (err) {
+      setError(err.message || 'Unable to update the application.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   function openAnswer(offer, decision) {
     setReviewing(null);
@@ -403,7 +426,7 @@ export default function OfferInbox() {
           </div>
         )}
 
-        {!loading && items.length === 0 && submissions.length === 0 && !error && (
+        {!loading && items.length === 0 && submissions.length === 0 && applications.length === 0 && !error && (
           <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 shadow-xs">
             <div className="max-w-sm mx-auto flex flex-col items-center text-center">
               <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-400 mb-3">
@@ -417,6 +440,50 @@ export default function OfferInbox() {
                 shared with your students.
               </p>
             </div>
+          </section>
+        )}
+
+        {!loading && applications.length > 0 && (
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Applications for externally sourced opportunities</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Your university reviews applications to adverts without a company account. Accepting an application creates a placement offer for supervisor assignment.</p>
+            </div>
+            <ul aria-label="Applications for externally sourced opportunities" className="space-y-3">
+              {applications.map((application) => {
+                const transitions = {
+                  SUBMITTED: ['REVIEWING', 'REJECTED'],
+                  REVIEWING: ['SHORTLISTED', 'REJECTED'],
+                  SHORTLISTED: ['ACCEPTED', 'REJECTED'],
+                }[application.status] || [];
+                return (
+                  <li key={application.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{application.vacancyTitle || `Opportunity #${application.vacancyId}`}</h3>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">{application.firstName} {application.lastName} · {application.studentNumber || application.registrationNumber || 'Student number unavailable'} · {application.degreeProgram || 'Programme unavailable'}</p>
+                        {application.email && <p className="text-xs text-slate-500 mt-1">{application.email}</p>}
+                        <span className="inline-flex mt-2 px-2 py-0.5 rounded-full border text-[10px] font-bold">{application.status}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {transitions.map((status) => (
+                          <button
+                            key={status}
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => updateApplication(application, status)}
+                            aria-label={`${status === 'REVIEWING' ? 'Start review' : status === 'SHORTLISTED' ? 'Shortlist' : status === 'ACCEPTED' ? 'Accept' : 'Reject'} application ${application.id}`}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold text-white disabled:opacity-50 ${status === 'REJECTED' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-teal-700 hover:bg-teal-800'}`}
+                          >
+                            {status === 'REVIEWING' ? 'Review' : status === 'SHORTLISTED' ? 'Shortlist' : status === 'ACCEPTED' ? 'Accept' : 'Reject'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           </section>
         )}
 
@@ -535,6 +602,7 @@ export default function OfferInbox() {
                   )}
 
                   {shareOpen && shareForm}
+                  <OpportunityHistory opportunityId={offer.vacancyId} />
                 </li>
               );
             })}
@@ -668,8 +736,9 @@ export default function OfferInbox() {
                       </div>
                     )}
 
-                    {shareOpen && shareForm}
-                  </li>
+                  {shareOpen && shareForm}
+                  <OpportunityHistory opportunityId={row.vacancyId} />
+                </li>
                 );
               })}
             </ul>

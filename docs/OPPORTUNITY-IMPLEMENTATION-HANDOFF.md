@@ -2,37 +2,70 @@
 
 Checked on 2026-12-12 on branch `fred`.
 
+For a business-level re-audit against the latest requirements—including what works, what only exists in the API, and the additional phases still needed—see [OPPORTUNITY-END-TO-END-BLUEPRINT.md](OPPORTUNITY-END-TO-END-BLUEPRINT.md). The earlier propagation plan describes the original accept-then-share product decision; the latest brief instead asks for student visibility on central publication with university-level suppression. Treat that policy difference as explicit, not as a completed implementation detail.
+
 ## Where work stopped
 
-The latest committed checkpoint is `f424289` (`docs(plan): mark S7.2 done, next step S7.3`). The committed plan at `docs/OPPORTUNITY-PROPAGATION-PLAN.md` records S7.2 as the last completed step. It repoints the student feed to the opportunity API. The first planned work after that checkpoint was:
+The current committed checkpoint is `092e641` (`feat(opportunities): close legacy reads and add relay history`). It includes S7.3–S7.5: the admin moderation count, legacy vacancy read scoping, and removal of frontend legacy-feed callers. The working tree then adds S8.1 placement linking and S8.2 published-edit re-verification/history surfaces; those changes are uncommitted. The admin dashboard keeps the moderation request separate from general student/diary loading: a regular `ADMIN` can receive 403 from the super-admin-only inbox without losing the rest of the dashboard.
 
-1. S7.3: use the super-admin moderation inbox for the admin advert count.
-2. S7.4: close the four unsafe legacy vacancy GETs.
-3. S7.5: remove the obsolete frontend `fetchVacancies` service after confirming there are no callers.
+The first opportunity work is therefore no longer S7.3. The remaining work is summarized in the blueprint, with legacy write bypasses, automatic distribution, complete application packets, capacity closure, student referrals, and the MySQL rollout as the main gaps.
 
-Those three changes are now present in the local working tree, but have not been committed. The admin dashboard keeps the moderation request separate from general student/diary loading: a regular `ADMIN` can receive 403 from the super-admin-only inbox without losing the rest of the dashboard.
+## Next work: documented ten-step end-to-end plan
+
+The full execution plan is now documented in [OPPORTUNITY-END-TO-END-BLUEPRINT.md](OPPORTUNITY-END-TO-END-BLUEPRINT.md#the-ten-implementation-steps). It defines each step's purpose, implementation scope, prerequisites, and evidence required for completion:
+
+1. Close legacy advert write bypasses.
+2. Complete advert evidence and company/super-admin management surfaces.
+3. Publish centrally to participating universities and matching students together, with university-local suppression.
+4. Finish university-owned advert publishing.
+5. Add private student referrals and university review.
+6. Provide complete advert detail and enforce eligibility at read and application time.
+7. Build persisted application packets, document handling, review, and status history.
+8. Enforce capacity, deadline, and closure rules.
+9. Complete placement handoff and reliable, retryable notification delivery.
+10. Rehearse and release MySQL migrations with backup and recovery steps.
+
+Phase 0 in the blueprint is a prerequisite decision and baseline gate, not an extra implementation step. It records unresolved product and deployment choices (participating universities, university permissions, reviewer ownership, required application materials, eligibility semantics, slot meaning, and MySQL baseline). This turn documents the plan only; it does not implement these ten steps or change runtime behavior.
 
 ## Verification done in this continuation
 
 - Backend `VacancyVisibilityBaselineTest`: 9 tests passed, including the legacy global/id read denials, own-company scoping, retired status endpoint, and super-admin access.
 - Frontend focused suites: 5 suites / 39 tests passed (`AdminDashboard`, `OverviewLanding`, `RoleAnalytics`, `OpportunitiesSection`, `OpportunityInbox`), including a check that a 403 from the super-admin inbox does not hide general admin data. React emitted `act(...)` warnings in `AdminDashboard.test.js`; the assertions passed.
 - A source search found no remaining `fetchVacancies` references under `frontend1/ims/src`.
+- Backend `ApplicationLifecycleTest` and `PlacementPipelineTest`: 29 tests passed (23 and 6 respectively), including university scoping for external applications, acceptance creating a linked placement, and the student's placement response carrying its safe advert snapshot.
+- Frontend `OfferInbox.test.js`: 18 tests passed, including the university application acceptance action and placement handoff notice.
+- `git diff --check` passed.
 
-These are focused checks, not a full backend/frontend gate or a runtime walkthrough.
+The full local checks and browser walkthrough are now complete; see the final verification section below.
 
-## Confirmed work still needed before calling the relay complete
+## End-to-end gaps addressed in the current working tree
 
 ### External and university sourced applications
 
-The opportunity plan allows external/university sourced adverts without a `company_id`. The student opportunity feed renders Apply for every feed item. However, `Application.company_id` is non-nullable, `ApplicationService.apply` copies `Vacancy.companyId`, and application notifications/listing assume a company account. Therefore applying to an opportunity with no company record cannot currently complete. Decide who reviews and receives those applications (for example the super admin, the advertising university, or an external application link), then update the schema, authorization, notifications, and UI together. Do not treat a visible feed card as proof that this path works end to end.
+Company-backed applications continue to be reviewed by their owning company. For an advert without a company account, applications are stored with a null `company_id`, routed to supervisors at the applicant's university, and visible only to that university's supervisors (plus admins and the applicant). The university inbox now lists those applications and supports the existing review/shortlist/accept/reject transitions. This is the selected ownership policy for external and university sourced adverts.
 
 ### Placement traceability (S8.1)
 
-The local diff has started `Placement.vacancyId` and a repository finder. No placement creation path currently sets that value, no `backend/migration` script adds the nullable `placements.vacancy_id` column, and accepting an application does not create or link a placement. S8.1 remains incomplete. Define whether accepted applications create placements automatically or whether a later placement action links the advert, then implement and verify that exact path. Existing placements must remain valid with a null advert id.
+When an authorized company or the applicant's university accepts an application, the transaction now creates an `OFFERED` placement with the source `vacancy_id`, student, university, and company id when one exists. The university's existing approval action then assigns a supervisor. The student's own placement response includes a safe opportunity snapshot (title, host, dates, work mode, stipend, and deliverables) for the placement card. Existing placements remain valid with null `vacancy_id`; external-host placements also have null `company_id`.
+
+For existing MySQL installations, apply `backend/migration/link_applications_and_placements_to_adverts.sql` after the opportunity and applications migrations. It makes application and placement company ids nullable where needed, adds `placements.vacancy_id`, and creates its index. The H2 dev/test profiles use Hibernate schema generation. The migration has not been applied to MySQL: no MySQL server was listening at `127.0.0.1:3306` during this work. Do not treat H2 schema generation as proof that the production MySQL migration ran.
 
 ### Relay history and published edits (S8.2)
 
-The local diff adds a scoped history endpoint and an expandable history component in the super-admin inbox. It has not yet been verified across the university and student surfaces, and no focused history endpoint/UI test has been run. The plan's D3 recommendation is to allow material edits but reset verification and remove the advert from live feeds until re-verification; that policy is not implemented by the history work and must be addressed before claiming published adverts are safe to edit.
+The D3 policy is implemented in the local working tree: an authorized material edit to a published advert resets it to `PENDING_REVIEW`, clears its verification decision, removes it from the student feed until re-verification, records the state transition, and notifies super-admins. Non-material edits preserve the current publication decision. Re-verifying the updated advert returns it to the student feed.
+
+Opportunity history is available from the advert detail surfaces in the student feed and university offer/submission inbox. The history endpoint scopes advert-level and university relay rows by role and university. Focused tests cover the re-verification/feed cycle, role-scoped history, and history loading/error/empty states.
+
+## Final verification in this continuation
+
+- Full backend suite: 642 tests passed, 0 failures, 0 errors, 0 skipped (`./mvnw -q test`).
+- Full frontend suite: 31 suites / 216 tests passed (`CI=true npm test -- --watchAll=false --runInBand`). Existing React `act(...)` warnings were logged; assertions passed.
+- Frontend production build completed (`npm run build`).
+- Browser walkthrough on isolated local dev ports: loaded sign-in, authenticated against the local H2 dev data, opened `/admin/opportunities`, and confirmed the empty moderation inbox state rendered. The existing application on port 8082 was not stopped or modified by the walkthrough.
+- `git diff --check` passed.
+- The MySQL migration remains unapplied because the local MySQL endpoint was unavailable. No database migration has been claimed as complete.
+
+The startup stall investigation remains pending. The browser walkthrough confirmed a successful local login and admin inbox render; it did not diagnose the separate startup stall reported earlier.
 
 ## Runtime and startup diagnosis
 

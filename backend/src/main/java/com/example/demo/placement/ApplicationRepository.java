@@ -2,6 +2,8 @@ package com.example.demo.placement;
 
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ApplicationRepository extends JpaRepository<Application, Long> {
@@ -11,6 +13,11 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     List<Application> findByStudentId(Long studentId);
 
     Optional<Application> findByVacancyIdAndStudentId(Long vacancyId, Long studentId);
+
+    /** Applications without a company account are reviewed inside the applicant's university. */
+    @Query("select a from Application a, Student s "
+            + "where s.id = a.studentId and s.universityId = :universityId and a.companyId is null")
+    List<Application> findExternalApplicationsForUniversity(@Param("universityId") Long universityId);
 
     /**
      * S6.4: the feed's zero-filled {@code applicationCount} — one count per

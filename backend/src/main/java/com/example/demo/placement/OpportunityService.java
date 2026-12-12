@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.security.access.AccessDeniedException;
@@ -185,6 +186,178 @@ public class OpportunityService {
             }
         }
         return saved;
+    }
+
+    /**
+     * Update an advert's student-facing content. Material changes to a live
+     * advert return it to moderation so the student feed stops showing the old
+     * approval alongside changed terms. Identity, origin, company, lifecycle
+     * status and verification fields always remain server controlled.
+     */
+    public Vacancy update(UserEntity actor, Long vacancyId, OpportunityCreateRequest request) {
+        Vacancy advert = vacancyRepository.findById(vacancyId)
+                .orElseThrow(() -> new java.util.NoSuchElementException("Opportunity not found."));
+        requireCanEdit(actor, advert);
+        validateLogistics(request);
+        if ("SUPERVISOR".equals(actor.getRole().name())) {
+            validateTargeting(actor, request);
+        }
+        if (advert.getCompanyId() == null
+                && (request.externalOrgName() == null || request.externalOrgName().isBlank())) {
+            throw new IllegalArgumentException("An opportunity with no company must name the external organisation.");
+        }
+
+        boolean reverify = advert.getStatus() == Vacancy.Status.PUBLISHED
+                && materiallyChanged(advert, request);
+        copyEditableContent(advert, request);
+        advert.setUpdatedAt(LocalDateTime.now());
+        if (reverify) {
+            advert.setStatus(Vacancy.Status.PENDING_REVIEW);
+            advert.setVerificationStatus(Vacancy.VerificationStatus.UNVERIFIED);
+            advert.setVerifiedAt(null);
+            advert.setVerificationNote(null);
+            advert.setReviewedAt(null);
+            advert.setReviewNote(null);
+        }
+        Vacancy saved = vacancyRepository.save(advert);
+
+        if (reverify) {
+            recordAdvertEditForReverification(actor, saved);
+            notificationService.notify(superAdminIds(), "OPPORTUNITY_SUBMITTED",
+                    "Updated opportunity awaiting review",
+                    "\"" + saved.getTitle() + "\" changed after publication and is hidden until re-verified.",
+                    "/admin/opportunities");
+        }
+        auditLogService.log(actor.getUsername(), actor.getRole().name(), "OPPORTUNITY_UPDATED", "Vacancy",
+                "Opportunity " + saved.getId() + (reverify
+                        ? " materially edited and returned to verification"
+                        : " content updated"), null);
+        return saved;
+    }
+
+    private void requireCanEdit(UserEntity actor, Vacancy advert) {
+        if (Boolean.TRUE.equals(actor.getSuperAdmin())) {
+            return;
+        }
+        if ("COMPANY".equals(actor.getRole().name())
+                && advert.getOrigin() == Vacancy.Origin.COMPANY
+                && Objects.equals(actor.getCompanyId(), advert.getCompanyId())) {
+            return;
+        }
+        if ("SUPERVISOR".equals(actor.getRole().name())
+                && actor.getUniversityId() != null) {
+            boolean universitySource = advert.getOrigin() == Vacancy.Origin.UNIVERSITY
+                    && shareRepository.findByVacancyIdAndUniversityId(advert.getId(), actor.getUniversityId())
+                            .isPresent();
+            boolean ownProposal = advert.getOrigin() == Vacancy.Origin.SUPERVISOR
+                    && submissionRepository.findByVacancyId(advert.getId())
+                            .filter(row -> Objects.equals(row.getSubmittedBy(), actor.getId())
+                                    && Objects.equals(row.getUniversityId(), actor.getUniversityId()))
+                            .isPresent();
+            if (universitySource || ownProposal) {
+                return;
+            }
+        }
+        throw new java.util.NoSuchElementException("Opportunity not found.");
+    }
+
+    private boolean materiallyChanged(Vacancy advert, OpportunityCreateRequest request) {
+        return !Objects.equals(advert.getTitle(), request.title())
+                || !Objects.equals(advert.getDescription(), request.description())
+                || !Objects.equals(advert.getLocation(), request.location())
+                || !Objects.equals(advert.getRequirements(), request.requirements())
+                || !Objects.equals(advert.getDeadline(), request.deadline())
+                || !Objects.equals(advert.getExternalOrgName(), request.externalOrgName())
+                || !Objects.equals(advert.getSourceKind(), parseSourceKind(request.sourceKind(), advert.getSourceKind()))
+                || !Objects.equals(advert.getSourceReference(), request.sourceReference())
+                || !Objects.equals(advert.getResponsibilities(), request.responsibilities())
+                || !Objects.equals(advert.getDeliverablesExpected(), request.deliverablesExpected())
+                || !Objects.equals(advert.getBenefits(), request.benefits())
+                || !Objects.equals(advert.getRequiredSkills(), request.requiredSkills())
+                || !Objects.equals(advert.getNiceToHave(), request.niceToHave())
+                || !Objects.equals(advert.getToolsTechnologies(), request.toolsTechnologies())
+                || !Objects.equals(advert.getSafetyOrientationRequired(),
+                        Boolean.TRUE.equals(request.safetyOrientationRequired()))
+                || !Objects.equals(advert.getSafetyNotes(), request.safetyNotes())
+                || !Objects.equals(advert.getWorkMode(), parseWorkMode(request.workMode(), advert.getWorkMode()))
+                || !Objects.equals(advert.getCountry(), request.country())
+                || !Objects.equals(advert.getCity(), request.city())
+                || !Objects.equals(advert.getAddressDetail(), request.addressDetail())
+                || !Objects.equals(advert.getDurationWeeks(), request.durationWeeks())
+                || !Objects.equals(advert.getStartDate(), request.startDate())
+                || !Objects.equals(advert.getEndDate(), request.endDate())
+                || !Objects.equals(advert.getIsPaid(), request.isPaid())
+                || !sameDecimal(advert.getStipendAmount(), request.stipendAmount())
+                || !Objects.equals(advert.getStipendCurrency(), request.stipendCurrency())
+                || !Objects.equals(advert.getStipendPeriod(), request.stipendPeriod())
+                || !Objects.equals(advert.getTargetSchoolIds(), request.targetSchoolIds())
+                || !Objects.equals(advert.getTargetDepartmentIds(), request.targetDepartmentIds())
+                || !Objects.equals(advert.getTargetProgrammeIds(), request.targetProgrammeIds())
+                || !Objects.equals(advert.getTargetYearOfStudy(), request.targetYearOfStudy())
+                || !Objects.equals(advert.getTargetDegreeLevels(), request.targetDegreeLevels())
+                || !sameDecimal(advert.getMinCgpa(), request.minCgpa())
+                || !Objects.equals(advert.getSlots(), request.slots())
+                || !Objects.equals(advert.getEligibilityNotes(), request.eligibilityNotes())
+                || !Objects.equals(advert.getContactPersonName(), request.contactPersonName())
+                || !Objects.equals(advert.getContactRole(), request.contactRole())
+                || !Objects.equals(advert.getContactEmail(), request.contactEmail())
+                || !Objects.equals(advert.getContactPhone(), request.contactPhone())
+                || !Objects.equals(advert.getApplicationInstructions(), request.applicationInstructions())
+                || !Objects.equals(advert.getApplicationEmail(), request.applicationEmail())
+                || !Objects.equals(advert.getApplicationPhone(), request.applicationPhone())
+                || !Objects.equals(advert.getApplicationUrl(), request.applicationUrl())
+                || !Objects.equals(advert.getRequiredAttachments(), request.requiredAttachments());
+    }
+
+    private boolean sameDecimal(java.math.BigDecimal left, java.math.BigDecimal right) {
+        return left == null ? right == null : right != null && left.compareTo(right) == 0;
+    }
+
+    private Vacancy.WorkMode parseWorkMode(String value, Vacancy.WorkMode current) {
+        if (value == null || value.isBlank()) {
+            return current;
+        }
+        try {
+            return Vacancy.WorkMode.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Unknown work mode: " + value);
+        }
+    }
+
+    private void copyEditableContent(Vacancy advert, OpportunityCreateRequest request) {
+        advert.setTitle(request.title());
+        advert.setDescription(request.description());
+        advert.setLocation(request.location());
+        advert.setRequirements(request.requirements());
+        advert.setDeadline(request.deadline());
+        advert.setExternalOrgName(request.externalOrgName());
+        if (request.sourceKind() != null && !request.sourceKind().isBlank()) {
+            advert.setSourceKind(parseSourceKind(request.sourceKind(), advert.getSourceKind()));
+        }
+        advert.setSourceReference(request.sourceReference());
+        copyAwareness(request, advert);
+        copyLogistics(request, advert);
+        copyTargetingAndContact(request, advert);
+    }
+
+    private Vacancy.SourceKind parseSourceKind(String value, Vacancy.SourceKind current) {
+        if (value == null || value.isBlank()) {
+            return current;
+        }
+        try {
+            return Vacancy.SourceKind.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Unknown source kind: " + value);
+        }
+    }
+
+    private void recordAdvertEditForReverification(UserEntity actor, Vacancy advert) {
+        OpportunityStatusHistory row = new OpportunityStatusHistory();
+        row.setVacancyId(advert.getId());
+        row.setFromStatus(Vacancy.Status.PUBLISHED.name());
+        row.setToStatus(Vacancy.Status.PENDING_REVIEW.name());
+        row.setChangedBy(actor.getId());
+        historyRepository.save(row);
     }
 
     /**

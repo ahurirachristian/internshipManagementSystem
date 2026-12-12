@@ -36,6 +36,7 @@ public class PlacementController {
     private final IndustrialSupervisorRepository industrialSupervisorRepository;
     private final UserRepository userRepository;
     private final StudentRepository studentRepository;
+    private final VacancyRepository vacancyRepository;
 
     public PlacementController(PlacementService placementService, PlacementPipelineService pipelineService,
             PlacementTimelineService placementTimelineService,
@@ -43,7 +44,8 @@ public class PlacementController {
             UniversitySupervisorRepository universitySupervisorRepository,
             IndustrialSupervisorRepository industrialSupervisorRepository,
             UserRepository userRepository,
-            StudentRepository studentRepository) {
+            StudentRepository studentRepository,
+            VacancyRepository vacancyRepository) {
         this.placementService = placementService;
         this.pipelineService = pipelineService;
         this.placementTimelineService = placementTimelineService;
@@ -52,6 +54,7 @@ public class PlacementController {
         this.industrialSupervisorRepository = industrialSupervisorRepository;
         this.userRepository = userRepository;
         this.studentRepository = studentRepository;
+        this.vacancyRepository = vacancyRepository;
     }
 
     /**
@@ -95,7 +98,14 @@ public class PlacementController {
         }
         return placementService.findByStudentId(student.getId()).stream()
                 .findFirst()
-                .map(ResponseEntity::ok)
+                .map(placement -> {
+                    if (placement.getVacancyId() != null) {
+                        vacancyRepository.findById(placement.getVacancyId())
+                                .map(PlacementOpportunitySnapshot::from)
+                                .ifPresent(placement::setOpportunity);
+                    }
+                    return ResponseEntity.ok(placement);
+                })
                 .orElse(ResponseEntity.notFound().build());
     }
 

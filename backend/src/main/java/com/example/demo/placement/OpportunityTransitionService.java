@@ -202,7 +202,7 @@ public class OpportunityTransitionService {
         Vacancy advert = vacancyRepository.findById(vacancyId)
                 .orElseThrow(() -> new NoSuchElementException("Opportunity not found."));
         requireAdvertScope(actor, advert);
-        requireAdvertRole(actor, target);
+        requireAdvertRole(actor, advert, target);
 
         Vacancy.Status from = advert.getStatus();
         requireLegal(ADVERT.get(from), from, target, "advert");
@@ -292,8 +292,17 @@ public class OpportunityTransitionService {
      * originator pulling their own advert back, which scope has already proven. Any
      * other target falls through to the legality check, which answers 409.
      */
-    private void requireAdvertRole(UserEntity actor, Vacancy.Status target) {
+    private void requireAdvertRole(UserEntity actor, Vacancy advert, Vacancy.Status target) {
         if (isSuperAdmin(actor)) {
+            return;
+        }
+        if (target == Vacancy.Status.PUBLISHED
+                && "SUPERVISOR".equals(actor.getRole().name())
+                && actor.getUniversityId() != null
+                && (advert.getOrigin() == Vacancy.Origin.UNIVERSITY
+                        || advert.getOrigin() == Vacancy.Origin.SUPERVISOR)) {
+            // University-origin adverts use the university as verifier, including
+            // after a material edit returned them to PENDING_REVIEW.
             return;
         }
         if (target == Vacancy.Status.PUBLISHED || target == Vacancy.Status.REJECTED
@@ -302,6 +311,7 @@ public class OpportunityTransitionService {
         }
         // WITHDRAWN: the originator pulls it — scope already proved the caller is one.
     }
+
 
     // --- Offer transitions --------------------------------------------------
 

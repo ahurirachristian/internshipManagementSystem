@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -102,6 +103,19 @@ public class OpportunityController {
         }
         Vacancy saved = opportunityService.create(actor, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
+    }
+
+    /** Published content edits are re-verified before the student feed shows the advert again. */
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'COMPANY', 'SUPERVISOR')")
+    public ResponseEntity<Vacancy> update(@PathVariable Long id,
+            @Valid @RequestBody OpportunityCreateRequest request, Principal principal) {
+        UserEntity actor = principal == null ? null
+                : userRepository.findByUsername(principal.getName()).orElse(null);
+        if (actor == null) {
+            throw new AccessDeniedException("An opportunity update must come from a known session.");
+        }
+        return ResponseEntity.ok(opportunityService.update(actor, id, request));
     }
 
     /**

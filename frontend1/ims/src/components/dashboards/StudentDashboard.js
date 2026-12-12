@@ -546,11 +546,21 @@ export default function StudentDashboard() {
               <div>
                 <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">My Internship Placement</h2>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                  {companies.find((c) => String(c.id) === String(placement.companyId))?.name
-                    || `Company #${placement.companyId}`}
+                  {placement.opportunity?.externalOrgName
+                    || companies.find((c) => String(c.id) === String(placement.companyId))?.name
+                    || (placement.companyId ? `Company #${placement.companyId}` : 'External host')}
                   {' · University supervisor: '}
                   {placement.universitySupervisor || 'Pending assignment'}
                 </p>
+                {placement.opportunity && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    {placement.opportunity.title}
+                    {placement.opportunity.location ? ` · ${placement.opportunity.location}` : ''}
+                    {placement.opportunity.startDate || placement.opportunity.endDate
+                      ? ` · ${placement.opportunity.startDate || 'Start date pending'} – ${placement.opportunity.endDate || 'End date pending'}`
+                      : ''}
+                  </p>
+                )}
               </div>
               <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold ${placement.status === 'CANCELLED' ? 'bg-rose-50 text-rose-700 border border-rose-200' : placement.status === 'ACTIVE' || placement.status === 'ASSIGNED' || placement.status === 'COMPLETED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
                 {placement.status}
