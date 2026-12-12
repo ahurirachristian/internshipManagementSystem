@@ -3,6 +3,7 @@ package com.example.demo.placement;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import jakarta.validation.Valid;
 
@@ -51,15 +52,43 @@ public class OpportunityController {
     private final OpportunityService opportunityService;
     private final OpportunityTransitionService opportunityTransitionService;
     private final OpportunityAttachmentService opportunityAttachmentService;
+    private final OpportunityStatusHistoryRepository historyRepository;
+    private final OpportunityAudienceResolver audienceResolver;
     private final UserRepository userRepository;
 
     public OpportunityController(OpportunityService opportunityService,
             OpportunityTransitionService opportunityTransitionService,
-            OpportunityAttachmentService opportunityAttachmentService, UserRepository userRepository) {
+            OpportunityAttachmentService opportunityAttachmentService,
+            OpportunityStatusHistoryRepository historyRepository,
+            OpportunityAudienceResolver audienceResolver, UserRepository userRepository) {
         this.opportunityService = opportunityService;
         this.opportunityTransitionService = opportunityTransitionService;
         this.opportunityAttachmentService = opportunityAttachmentService;
+        this.historyRepository = historyRepository;
+        this.audienceResolver = audienceResolver;
         this.userRepository = userRepository;
+    }
+
+    /** S8.2: return only the audit rows the viewer's existing advert audience permits. */
+    @GetMapping("/{id}/history")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'COMPANY', 'SUPERVISOR', 'STUDENT', 'INDUSTRIAL_SUPERVISOR')")
+    public List<OpportunityStatusHistory> history(@PathVariable Long id, Principal principal) {
+        UserEntity actor = principal == null ? null
+                : userRepository.findByUsername(principal.getName()).orElse(null);
+        if (actor == null) {
+            throw new AccessDeniedException("An opportunity history read must come from a known session.");
+        }
+        Vacancy advert = audienceResolver.requireVisible(actor, id);
+        boolean superAdmin = Boolean.TRUE.equals(actor.getSuperAdmin());
+        if ("ADMIN".equals(actor.getRole().name()) && !superAdmin) {
+            throw new AccessDeniedException("Only a super admin can read opportunity history.");
+        }
+        Long universityId = actor.getUniversityId();
+        return historyRepository.findByVacancyIdOrderByChangedAtAsc(advert.getId()).stream()
+                .filter(row -> superAdmin
+                        || row.getUniversityId() == null
+                        || (universityId != null && Objects.equals(row.getUniversityId(), universityId)))
+                .toList();
     }
 
     @PostMapping

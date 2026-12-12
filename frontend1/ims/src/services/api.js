@@ -518,13 +518,6 @@ export async function createCompanySupervisor(payload) {
 
 // --- Vacancies (P6) ---
 
-export async function fetchVacancies() {
-  const response = await fetch(`${API_ROOT}/api/vacancies`, {
-    credentials: 'include',
-  });
-  return parseResponse(response);
-}
-
 // --- Vacancy applications (PC9) ---
 // Everything here is scoped by the server from the session: a company only
 // ever receives its own applicants, a student only their own applications.
@@ -660,6 +653,13 @@ export async function shareOpportunity(advertId, target, note) {
 // every logged-in user with every advert (D1), which S7.4 closes.
 export async function fetchOpportunityFeed() {
   const response = await fetch(`${API_ROOT}/api/opportunities`, {
+    credentials: 'include',
+  });
+  return parseResponse(response);
+}
+
+export async function fetchOpportunityHistory(id) {
+  const response = await fetch(`${API_ROOT}/api/opportunities/${id}/history`, {
     credentials: 'include',
   });
   return parseResponse(response);

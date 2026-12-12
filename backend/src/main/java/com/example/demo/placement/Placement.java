@@ -34,6 +34,10 @@ public class Placement {
     @Column(nullable = false)
     private Long companyId;
 
+    /** S8.1: source advert, nullable for placements created before advert linking. */
+    @Column(name = "vacancy_id")
+    private Long vacancyId;
+
     @Column(name = "university_id", nullable = true)
     private Long universityId;
 
@@ -117,6 +121,14 @@ public class Placement {
 
     public void setCompanyId(Long companyId) {
         this.companyId = companyId;
+    }
+
+    public Long getVacancyId() {
+        return vacancyId;
+    }
+
+    public void setVacancyId(Long vacancyId) {
+        this.vacancyId = vacancyId;
     }
 
     public Long getUniversityId() {

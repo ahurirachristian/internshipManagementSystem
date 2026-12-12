@@ -16,7 +16,7 @@ import UniversityDashboard from './UniversityDashboard';
 jest.mock('../../services/api', () => ({
   fetchStudents: jest.fn(),
   fetchDiaries: jest.fn(),
-  fetchVacancies: jest.fn(),
+  fetchOpportunityInbox: jest.fn(),
   fetchAdminStudentsPerUniversity: jest.fn(),
   fetchAdminPlacementCoverage: jest.fn(),
   fetchAdminDiaryBacklog: jest.fn(),
@@ -39,7 +39,7 @@ jest.mock('../../services/api', () => ({
 const {
   fetchStudents,
   fetchDiaries,
-  fetchVacancies,
+  fetchOpportunityInbox,
   fetchCompanies,
   fetchAdminStudentsPerUniversity,
   fetchAdminPlacementCoverage,
@@ -108,7 +108,7 @@ beforeEach(() => {
   // rather than quietly agreeing with it.
   fetchStudents.mockResolvedValue([]);
   fetchDiaries.mockResolvedValue([]);
-  fetchVacancies.mockResolvedValue([]);
+  fetchOpportunityInbox.mockResolvedValue([]);
   fetchCompanies.mockResolvedValue([]);
   fetchUniversityStudents.mockResolvedValue([]);
   fetchUniversityProfile.mockResolvedValue(null);

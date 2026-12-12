@@ -1,11 +1,14 @@
 package com.example.demo.placement;
 
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PlacementRepository extends JpaRepository<Placement, Long> {
+
+    Optional<Placement> findByVacancyIdAndStudentId(Long vacancyId, Long studentId);
     List<Placement> findByStudentId(Long studentId);
     List<Placement> findByCompanyId(Long companyId);
     List<Placement> findByStatus(Placement.Status status);

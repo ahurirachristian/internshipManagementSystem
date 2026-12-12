@@ -25,12 +25,11 @@ import com.example.demo.student.Student;
 import com.example.demo.student.StudentRepository;
 
 /**
- * Phase 0 baseline (opportunity plan §8.1, step S0.1).
+ * Opportunity plan §8.1 baseline inverted at S7.4.
  *
- * <p><b>These tests assert a defect, on purpose.</b> {@code GET /api/vacancies}
- * carries no {@code @PreAuthorize} and no scope filter — it returns
- * {@code vacancyService.findAll()}, every row in the table, to any authenticated
- * caller:
+ * <p>These tests originally pinned the legacy vacancy-read leaks. At S7.4 they
+ * were inverted to assert the corrected access rules: super-admin-only global
+ * reads and company-owned company reads. The status endpoint has been retired.
  *
  * <pre>
  * // placement/VacancyController.java:48-51
@@ -40,22 +39,8 @@ import com.example.demo.student.StudentRepository;
  * }
  * </pre>
  *
- * <p>The opportunity brief requires the opposite: a company's advert is visible
- * <b>only</b> to the super admin (R1). Today a {@code STUDENT} can list every
- * advert in the system, including other companies' and other universities'.
- *
- * <p><b>Why pin it instead of just fixing it.</b> {@code VacanciesSection.jsx}
- * (student browse) and {@code AdminDashboard.js:76} both call this endpoint
- * today. Locking it down before those callers are repointed would leave students
- * with an empty list — the exact regression the brief forbids (R10). So the
- * closure is sequenced at step <b>S7.4</b>, and this class is the tripwire that
- * proves the change actually happened and that nothing else regressed.
- *
- * <p><b>At S7.4 each {@code currently} assertion below flips 200 → 403</b>, and
- * the two tests at the bottom — anonymous rejected, super admin allowed — must
- * keep passing, so the fix cannot over-tighten. The class name keeps the word
- * "Baseline" so it is obvious during review that the assertions are inverted on
- * purpose.
+ * <p>Student browsing and the admin count have been moved to the audience-scoped
+ * opportunity API before this legacy surface was closed.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -149,86 +134,69 @@ class VacancyVisibilityBaselineTest {
     }
 
     @Test
-    void studentCanCurrentlyListEveryVacancyAcrossCompanies() throws Exception {
+    void studentCannotListEveryVacancyAcrossCompanies() throws Exception {
         Long airtel = createCompany("Baseline Telco");
         Long mtn = createCompany("Baseline Mobile");
         vacancy(airtel, "Telco software intern");
         vacancy(mtn, "Mobile money intern");
 
-        // R1 violated: a student sees adverts from every company in the system.
-        // Asserting the body, not just 200, so this cannot pass on access alone.
-        String body = mockMvc.perform(get("/api/vacancies").with(asStudent()))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-
-        assertThat(body).contains("Telco software intern");
-        assertThat(body).contains("Mobile money intern");
+        mockMvc.perform(get("/api/vacancies").with(asStudent()))
+                .andExpect(status().isForbidden());
     }
 
     @Test
-    void studentCanCurrentlyReadASingleVacancyById() throws Exception {
+    void studentCannotReadASingleVacancyById() throws Exception {
         Vacancy theirs = vacancy(createCompany("Baseline Solo"), "A private advert");
 
-        String body = mockMvc.perform(get("/api/vacancies/" + theirs.getId()).with(asStudent()))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-
-        assertThat(body).contains("A private advert");
-        assertThat(body).contains(String.valueOf(theirs.getId()));
+        mockMvc.perform(get("/api/vacancies/" + theirs.getId()).with(asStudent()))
+                .andExpect(status().isForbidden());
     }
 
     @Test
-    void companyCanCurrentlyListARivalsVacancies() throws Exception {
-        Vacancy rivals = vacancy(createCompany("Baseline Rival"), "Rival advert");
+    void companyCannotUseGlobalVacancyList() throws Exception {
+        vacancy(createCompany("Baseline Rival"), "Rival advert");
         RequestPostProcessor mine = asCompanyUser(createCompany("Baseline Mine"));
 
-        String body = mockMvc.perform(get("/api/vacancies").with(mine))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-
-        assertThat(body).contains("Rival advert");
-        assertThat(body).contains(String.valueOf(rivals.getId()));
+        mockMvc.perform(get("/api/vacancies").with(mine))
+                .andExpect(status().isForbidden());
     }
 
     @Test
-    void companyScopedEndpointHasNoOwnershipCheck() throws Exception {
+    void companyScopedEndpointRejectsOtherCompany() throws Exception {
         Long rivalCompany = createCompany("Baseline Target");
         vacancy(rivalCompany, "Target advert");
         RequestPostProcessor mine = asCompanyUser(createCompany("Baseline Prober"));
 
-        // Writes are ownership-checked (VacancyOwnershipTest); this read is not.
-        String body = mockMvc.perform(get("/api/vacancies/company/" + rivalCompany).with(mine))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-
-        assertThat(body).contains("Target advert");
+        mockMvc.perform(get("/api/vacancies/company/" + rivalCompany).with(mine))
+                .andExpect(status().isForbidden());
     }
 
     @Test
-    void statusEndpointHasNoOwnershipCheck() throws Exception {
-        vacancy(createCompany("Baseline Status"), "Status advert");
-        RequestPostProcessor mine = asCompanyUser(createCompany("Baseline StatusProber"));
-
-        String body = mockMvc.perform(get("/api/vacancies/status").param("status", "OPEN").with(mine))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-
-        assertThat(body).contains("Status advert");
+    void statusEndpointIsRetired() throws Exception {
+        mockMvc.perform(get("/api/vacancies/status").param("status", "OPEN").with(asSuperAdmin()))
+                .andExpect(status().isNotFound());
     }
 
     @Test
-    void supervisorCanCurrentlyListVacanciesFromEveryUniversity() throws Exception {
+    void supervisorCannotUseGlobalVacancyList() throws Exception {
         vacancy(createCompany("Baseline Across"), "Advert from elsewhere");
 
-        // SUPERVISOR has no university filter on this read at all.
-        String body = mockMvc.perform(get("/api/vacancies").with(asSupervisor(uniA())))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-
-        assertThat(body).contains("Advert from elsewhere");
+        mockMvc.perform(get("/api/vacancies").with(asSupervisor(uniA())))
+                .andExpect(status().isForbidden());
     }
 
-    // --- The two that must keep passing after S7.4, so the fix cannot over-tighten ---
+    @Test
+    void companyCanReadOwnCompanyVacancies() throws Exception {
+        Long companyId = createCompany("Baseline Own Company");
+        vacancy(companyId, "Own advert");
+        String body = mockMvc.perform(get("/api/vacancies/company/" + companyId)
+                .with(asCompanyUser(companyId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).contains("Own advert");
+    }
+
+    // --- Guard cases: anonymity is rejected, only a super admin can read globally. ---
 
     @Test
     void anonymousIsRejected() throws Exception {

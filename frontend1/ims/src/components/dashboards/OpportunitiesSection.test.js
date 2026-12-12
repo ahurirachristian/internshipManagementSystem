@@ -3,10 +3,7 @@
  *
  * Two claims, both asserted from the outside: the tab renders the *scoped*
  * S6.4 feed (share note, zero-filled counts, Apply honouring the server's
- * `applied` flag), and — with a fetch spy — `fetchVacancies` is never called
- * from student code. The second one is the security claim: D1's leaky
- * `GET /api/vacancies` stays live until S7.4, and "the code looks repointed"
- * is not evidence that the student stopped calling it.
+ * `applied` flag) and calls the scoped opportunity-feed API.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import OpportunitiesSection from './OpportunitiesSection';
@@ -15,14 +12,12 @@ jest.mock('../../services/api', () => ({
   fetchOpportunityFeed: jest.fn(),
   fetchApplications: jest.fn(),
   applyToVacancy: jest.fn(),
-  fetchVacancies: jest.fn(),
 }));
 
 const {
   fetchOpportunityFeed,
   fetchApplications,
   applyToVacancy,
-  fetchVacancies,
 } = require('../../services/api');
 
 const FEED = [
@@ -64,16 +59,13 @@ describe('OpportunitiesSection', () => {
     fetchApplications.mockResolvedValue([]);
   });
 
-  test('renders the scoped feed and never touches the legacy vacancy list', async () => {
+  test('renders the scoped feed returned by the opportunity endpoint', async () => {
     fetchOpportunityFeed.mockResolvedValue(FEED);
     render(<OpportunitiesSection />);
 
     expect(await screen.findByText('Frontend intern')).toBeInTheDocument();
     expect(screen.getByText('Data intern')).toBeInTheDocument();
     expect(fetchOpportunityFeed).toHaveBeenCalledTimes(1);
-
-    // The security claim: student code never calls the D1 leaky list.
-    expect(fetchVacancies).not.toHaveBeenCalled();
 
     // Feed-specific context the legacy list never had.
     expect(screen.getByText(/Shared with the ICT cohort/)).toBeInTheDocument();
@@ -94,7 +86,6 @@ describe('OpportunitiesSection', () => {
     expect(applyToVacancy).toHaveBeenCalledWith(4);
     // The feed is reloaded so `applied` comes back from the server, not from hope.
     expect(fetchOpportunityFeed).toHaveBeenCalledTimes(2);
-    expect(fetchVacancies).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Apply for Frontend intern' })).toBeDisabled();
   });
 
@@ -131,6 +122,5 @@ describe('OpportunitiesSection', () => {
     render(<OpportunitiesSection />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Opportunity not found.');
-    expect(fetchVacancies).not.toHaveBeenCalled();
   });
 });

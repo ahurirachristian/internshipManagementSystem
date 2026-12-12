@@ -19,6 +19,7 @@ import { useEffect, useState } from 'react';
 import DashboardLayout from '../DashboardLayout';
 import { AlertCircle, FileText, X } from 'lucide-react';
 import { CONTROL_CLASS } from '../ui/formControls';
+import OpportunityHistory from './OpportunityHistory';
 import {
   fetchOpportunityInbox,
   fetchUniversities,
@@ -401,6 +402,7 @@ export default function OpportunityInbox() {
                       </div>
                     </div>
                   )}
+                  <OpportunityHistory opportunityId={item.id} />
                 </li>
               );
             })}

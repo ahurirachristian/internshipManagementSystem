@@ -17,7 +17,7 @@ import AdminDashboard from './AdminDashboard';
 jest.mock('../../services/api', () => ({
   fetchStudents: jest.fn(),
   fetchDiaries: jest.fn(),
-  fetchVacancies: jest.fn(),
+  fetchOpportunityInbox: jest.fn(),
   fetchCompanies: jest.fn(),
   fetchAdminStudentsPerUniversity: jest.fn(),
   fetchAdminPlacementCoverage: jest.fn(),
@@ -30,7 +30,7 @@ jest.mock('../../services/api', () => ({
 const {
   fetchStudents,
   fetchDiaries,
-  fetchVacancies,
+  fetchOpportunityInbox,
   fetchCompanies,
   fetchAdminStudentsPerUniversity,
   fetchAdminPlacementCoverage,
@@ -40,7 +40,7 @@ const {
 beforeEach(() => {
   fetchStudents.mockResolvedValue([]);
   fetchDiaries.mockResolvedValue([]);
-  fetchVacancies.mockResolvedValue([]);
+  fetchOpportunityInbox.mockResolvedValue([]);
   fetchCompanies.mockResolvedValue([]);
   fetchAdminStudentsPerUniversity.mockResolvedValue({
     studentsPerUniversity: [
@@ -117,5 +117,19 @@ test('keeps the five tabs in their original order', () => {
   render(<AdminDashboard />);
 
   const labels = screen.getAllByRole('tab').map((tab) => tab.textContent);
-  expect(labels).toEqual(['Overview', 'Students', 'Day Diary Logs', 'Marketplace', 'System']);
+  expect(labels).toEqual(['Overview', 'Students', 'Day Diary Logs', 'Opportunity Review', 'System']);
+});
+
+test('loads the super-admin opportunity inbox for the review count', async () => {
+  render(<AdminDashboard />);
+  await screen.findByRole('img', { name: /Students by university, largest first/ });
+  expect(fetchOpportunityInbox).toHaveBeenCalledTimes(1);
+});
+
+test('keeps general admin data visible when a non-super-admin cannot read the inbox', async () => {
+  fetchOpportunityInbox.mockRejectedValueOnce(new Error('Access denied'));
+  render(<AdminDashboard />);
+
+  expect(await screen.findByRole('img', { name: /Students by university, largest first/ })).toBeInTheDocument();
+  expect(screen.queryByText('Unable to load admin data.')).not.toBeInTheDocument();
 });

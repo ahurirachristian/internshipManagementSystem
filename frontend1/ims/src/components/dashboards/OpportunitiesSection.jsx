@@ -14,10 +14,8 @@ import OpportunityCard from '../ui/OpportunityCard';
  *
  * <p>The load path *is* the security change: this section calls
  * `GET /api/opportunities`, which the server scopes to my university's live
- * shares, never `GET /api/vacancies` — the legacy list answers every
- * logged-in user with every advert across companies (D1), and S7.4 tightens
- * it. A test asserts with a fetch spy that `fetchVacancies` is never touched
- * from here, because "the code looks repointed" is not evidence.
+ * shares. Legacy vacancy-read endpoints are restricted to super admins and
+ * cannot serve as a student-feed source (D1).
  *
  * <p>Two server rules shape the UI rather than the reverse (kept from
  * PC9/VacanciesSection):

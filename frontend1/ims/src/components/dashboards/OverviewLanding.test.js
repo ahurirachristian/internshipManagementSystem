@@ -27,7 +27,7 @@ jest.mock('../../services/api', () => ({
   // University
   fetchStudents: jest.fn(),
   fetchDiaries: jest.fn(),
-  fetchVacancies: jest.fn(),
+  fetchOpportunityInbox: jest.fn(),
   fetchAdminStudentsPerUniversity: jest.fn(),
   fetchUniversityStudents: jest.fn(),
   fetchUniversityStats: jest.fn(),
@@ -139,7 +139,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockRole = 'SUPERVISOR';
   const {
-    fetchStudents, fetchDiaries, fetchVacancies, fetchCompanies,
+    fetchStudents, fetchDiaries, fetchOpportunityInbox, fetchCompanies,
     fetchUniversityStudents, fetchUniversityProfile, fetchSupervisors,
     fetchSchools, fetchDepartments, fetchProgrammes,
     fetchUniversitySupervisors, fetchIndustrialSupervisors,
@@ -152,7 +152,7 @@ beforeEach(() => {
 
   fetchStudents.mockResolvedValue([]);
   fetchDiaries.mockResolvedValue([]);
-  fetchVacancies.mockResolvedValue([]);
+  fetchOpportunityInbox.mockResolvedValue([]);
   fetchCompanies.mockResolvedValue([]);
   fetchUniversityStudents.mockResolvedValue([]);
   fetchUniversityProfile.mockResolvedValue(null);

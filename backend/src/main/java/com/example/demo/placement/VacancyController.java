@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.demo.auth.UserEntity;
@@ -46,22 +45,39 @@ public class VacancyController {
     }
 
     @GetMapping
-    public List<Vacancy> getAllVacancies() {
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public List<Vacancy> getAllVacancies(Principal principal) {
+        requireSuperAdmin(currentUser(principal));
         return vacancyService.findAll();
     }
 
     @GetMapping("/company/{companyId}")
-    public List<Vacancy> getVacanciesByCompany(@PathVariable Long companyId) {
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'COMPANY')")
+    public List<Vacancy> getVacanciesByCompany(@PathVariable Long companyId, Principal principal) {
+        UserEntity actor = currentUser(principal);
+        if (actor != null && Boolean.TRUE.equals(actor.getSuperAdmin())) {
+            return vacancyService.findByCompanyId(companyId);
+        }
+        if (actor == null || !isCompany(actor)) {
+            throw new AccessDeniedException("Only the owning company can read its vacancies.");
+        }
+        requireCompanyLinked(actor);
+        if (!actor.getCompanyId().equals(companyId)) {
+            throw new AccessDeniedException("You can only read your own company's vacancies.");
+        }
         return vacancyService.findByCompanyId(companyId);
     }
 
+    /** Retired by S7.4: callers use the audience-scoped opportunity endpoints. */
     @GetMapping("/status")
-    public List<Vacancy> getVacanciesByStatus(@RequestParam String status) {
-        return vacancyService.findByStatus(status);
+    public ResponseEntity<Void> retiredStatusRead() {
+        return ResponseEntity.notFound().build();
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<Vacancy> getVacancyById(@PathVariable Long id) {
+    @GetMapping("/{id:[0-9]+}")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ResponseEntity<Vacancy> getVacancyById(@PathVariable Long id, Principal principal) {
+        requireSuperAdmin(currentUser(principal));
         return vacancyService.findById(id)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
@@ -150,6 +166,12 @@ public class VacancyController {
     private void requireCompanyLinked(UserEntity actor) {
         if (actor.getCompanyId() == null) {
             throw new AccessDeniedException("Your account is not linked to a company.");
+        }
+    }
+
+    private void requireSuperAdmin(UserEntity actor) {
+        if (actor == null || !Boolean.TRUE.equals(actor.getSuperAdmin())) {
+            throw new AccessDeniedException("Only a super admin can read the legacy vacancy endpoints.");
         }
     }
 

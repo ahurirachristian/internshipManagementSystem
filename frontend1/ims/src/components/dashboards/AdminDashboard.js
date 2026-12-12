@@ -8,7 +8,7 @@ import PlacementCoverageChart from './PlacementCoverageChart';
 import StudentEditModal from '../StudentEditModal';
 import { Modal } from '../ui/Modal';
 import { useTheme } from '../../context/ThemeContext';
-import { fetchDiaries, fetchStudents, updateStudent, deleteStudent, fetchVacancies, fetchCompanies, fetchAdminStudentsPerUniversity } from '../../services/api';
+import { fetchDiaries, fetchStudents, updateStudent, deleteStudent, fetchOpportunityInbox, fetchCompanies, fetchAdminStudentsPerUniversity } from '../../services/api';
 import { chartTheme, seriesColor } from '../../charts/colors';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import {
@@ -64,6 +64,7 @@ export default function AdminDashboard() {
   const [companies, setCompanies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [opportunityError, setOpportunityError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [reviewDiary, setReviewDiary] = useState(null);
   const [editStudent, setEditStudent] = useState(null);
@@ -73,12 +74,11 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchStudents(), fetchDiaries(), fetchVacancies(), fetchCompanies()])
-      .then(([studentsData, diariesData, vacanciesData, companiesData]) => {
+    Promise.all([fetchStudents(), fetchDiaries(), fetchCompanies()])
+      .then(([studentsData, diariesData, companiesData]) => {
         if (cancelled) return;
         setStudents(studentsData);
         setDiaries(diariesData);
-        setVacancies(Array.isArray(vacanciesData) ? vacanciesData : []);
         setCompanies(Array.isArray(companiesData) ? companiesData : []);
       })
       .catch((err) => {
@@ -86,6 +86,15 @@ export default function AdminDashboard() {
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
+      });
+    // The moderation inbox is super-admin-only. A regular ADMIN may receive a
+    // 403 here, but that must not blank the independent student/diary data.
+    fetchOpportunityInbox()
+      .then((data) => {
+        if (!cancelled) setVacancies(Array.isArray(data) ? data : []);
+      })
+      .catch((err) => {
+        if (!cancelled) setOpportunityError(err.message || 'Unable to load opportunity review.');
       });
     // Loaded separately: a 403 or outage here must not blank the student roster.
     fetchAdminStudentsPerUniversity()
@@ -548,13 +557,18 @@ export default function AdminDashboard() {
               <Briefcase className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Internship Marketplace</h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Vacancies published by companies across the system</p>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Opportunity Review</h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Opportunities awaiting super-admin review</p>
             </div>
           </div>
         </div>
+        {opportunityError && (
+          <p role="status" className="px-5 pt-4 text-xs text-slate-500 dark:text-slate-400">
+            Opportunity review is unavailable: {opportunityError}
+          </p>
+        )}
         <div className="overflow-x-auto custom-scrollbar">
-          <table className="w-full text-left border-collapse" style={{ minWidth: '750px' }} aria-label="Internship vacancies">
+          <table className="w-full text-left border-collapse" style={{ minWidth: '750px' }} aria-label="Opportunities awaiting review">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-800/60 text-[11px] font-bold tracking-wider text-slate-800 dark:text-slate-200">
                 <th scope="col" className="py-3.5 px-3 pl-5">Vacancy</th>
@@ -579,7 +593,7 @@ export default function AdminDashboard() {
                         </div>
                       </div>
                     </td>
-                    <td className="py-3.5 px-3 text-xs text-slate-600 dark:text-slate-400">{companyName(vacancy.companyId)}</td>
+                    <td className="py-3.5 px-3 text-xs text-slate-600 dark:text-slate-400">{vacancy.companyName || vacancy.externalOrgName || (vacancy.companyId ? companyName(vacancy.companyId) : 'External offer')}</td>
                     <td className="py-3.5 px-3 text-xs text-slate-600 dark:text-slate-400">{vacancy.location || '—'}</td>
                     <td className="py-3.5 px-3 text-xs text-slate-600 dark:text-slate-400">{formatDate(vacancy.deadline)}</td>
                     <td className="py-3.5 px-3 pr-5">
@@ -597,12 +611,12 @@ export default function AdminDashboard() {
                         {searchQuery ? <Search className="w-6 h-6" /> : <Briefcase className="w-6 h-6" />}
                       </div>
                       <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
-                        {searchQuery ? 'No matching vacancies' : 'No vacancies published'}
+                        {searchQuery ? 'No matching opportunities' : 'No opportunities awaiting review'}
                       </h3>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                         {searchQuery
                           ? 'No vacancies match your search criteria.'
-                          : 'When companies publish vacancies, they appear here.'}
+                          : 'New company and externally sourced opportunities appear here for review.'}
                       </p>
                     </div>
                   </td>
@@ -676,7 +690,7 @@ export default function AdminDashboard() {
         },
         {
           id: 'marketplace',
-          label: 'Marketplace',
+          label: 'Opportunity Review',
           icon: 'fa-briefcase',
           count: vacancies.length,
         },
