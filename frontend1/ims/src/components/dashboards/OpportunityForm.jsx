@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { CONTROL_CLASS } from '../ui/formControls';
+import { CONTROL_CLASS, CONTROL_DISABLED_CLASS } from '../ui/formControls';
 import { createOpportunity, updateOpportunity, uploadOpportunityAttachment } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
@@ -272,7 +272,7 @@ export default function OpportunityForm({ initialOpportunity = null, onSaved, de
           <input className={CONTROL_CLASS} value={form.externalOrgName} onChange={set('externalOrgName')} maxLength={200} />
         </Field>
         <Field label="Source kind">
-          <select className={CONTROL_CLASS} value={form.sourceKind} onChange={set('sourceKind')} disabled={sourceKindLocked}>
+          <select className={`${CONTROL_CLASS} ${CONTROL_DISABLED_CLASS}`} value={form.sourceKind} onChange={set('sourceKind')} disabled={sourceKindLocked}>
             <option value="">Not stated</option>
             <option value="COMPANY_DIRECT">Company direct</option>
             <option value="EXTERNAL_OFFER">External offer</option>

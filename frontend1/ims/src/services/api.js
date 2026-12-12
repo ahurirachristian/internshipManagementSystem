@@ -739,6 +739,32 @@ export async function fetchOpportunityFeed() {
   return parseResponse(response);
 }
 
+export async function fetchMyOpportunityReferrals() {
+  const response = await fetch(`${API_ROOT}/api/opportunity-referrals/mine`, { credentials: 'include' });
+  return parseResponse(response);
+}
+
+export async function submitOpportunityReferral(referral) {
+  const response = await fetch(`${API_ROOT}/api/opportunity-referrals`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+    body: JSON.stringify(referral),
+  });
+  return parseResponse(response);
+}
+
+export async function fetchOpportunityReferralQueue() {
+  const response = await fetch(`${API_ROOT}/api/opportunity-referrals/queue`, { credentials: 'include' });
+  return parseResponse(response);
+}
+
+export async function reviewOpportunityReferral(id, decision, note) {
+  const response = await fetch(`${API_ROOT}/api/opportunity-referrals/${id}/review`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+    body: JSON.stringify({ decision, note }),
+  });
+  return parseResponse(response);
+}
+
 export async function fetchOpportunityHistory(id) {
   const response = await fetch(`${API_ROOT}/api/opportunities/${id}/history`, {
     credentials: 'include',

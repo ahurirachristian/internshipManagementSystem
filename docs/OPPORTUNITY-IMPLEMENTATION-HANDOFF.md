@@ -6,7 +6,7 @@ For a business-level re-audit against the latest requirements—including what w
 
 ## Where work stopped
 
-The current committed checkpoint is `7c5c47a` (`feat(opportunities): publish centrally to university students`). It includes the previous S7/S8 work, Phase 2 advert evidence and management, and Phase 3 central publication with university-local suppression. The current working tree adds Phase 4 university-owned advert publishing and management; those changes are not yet committed. The admin dashboard keeps the moderation request separate from general student/diary loading: a regular `ADMIN` can receive 403 from the super-admin-only inbox without losing the rest of the dashboard.
+The current committed checkpoint is `97f3f30` (`feat(opportunities): complete university-owned publishing`). It includes the earlier opportunity work through Phase 4, including central publication with university-local suppression and university-owned advert management. The current working tree contains the Phase 5 student referral and university review implementation. The admin dashboard keeps the moderation request separate from general student/diary loading: a regular `ADMIN` can receive 403 from the super-admin-only inbox without losing the rest of the dashboard.
 
 The first opportunity work is therefore no longer S7.3. The remaining work is summarized in the blueprint, with legacy write bypasses, automatic distribution, complete application packets, capacity closure, student referrals, and the MySQL rollout as the main gaps.
 
@@ -56,11 +56,17 @@ University supervisors can see central publications in a separate list and suppr
 
 Phase 3 was committed as `7c5c47a`. Verification covers multi-university paired publication and history, legacy offer behavior, share close/feed removal, targeted student withdrawal fan-out, and the existing 5,000-student chunking path. This is implemented on the H2 test profile; no MySQL migration or production database change was made. Phase 3 does not implement student application packets/review, automatic vacancy closure when slots fill, student referrals, or retryable notification delivery; those remain later blueprint steps.
 
-### Phase 4 progress — in the current working tree
+### Phase 4 progress — committed as `97f3f30`
 
 University-sourced (R5) adverts now create their university's `SHARED` row, share history, supervisor/student notifications, and audit event in the same transaction as advert creation. A session-scoped `GET /api/opportunities/university/mine` endpoint lists only the caller's university-sourced adverts. The university dashboard's Advertise tab now includes a create form fixed to the university-sourced path, advert list/detail with evidence and history, editing, and reason-required soft suppression using the existing university-local close transition. The source kind stays fixed during edits, and all manager reads and actions derive university scope from the session.
 
-Phase 4 verification passed: the full backend suite ran 645 tests across 71 suites with 0 failures, errors, or skips. Focused verification also passed for `OpportunitySubmissionTest` (24, including immediate share creation and cross-university manager-list isolation), the migration DDL check (17), and feed/share/suppression side effects (35). The frontend production build completed with only existing lint warnings in unrelated components. Verification used the H2 test profile; no local MariaDB/MySQL migration or production database change was made. The Phase 4 code is uncommitted.
+Phase 4 verification passed: the full backend suite ran 645 tests across 71 suites with 0 failures, errors, or skips. Focused verification also passed for `OpportunitySubmissionTest` (24, including immediate share creation and cross-university manager-list isolation), the migration DDL check (17), and feed/share/suppression side effects (35). The frontend production build completed with only existing lint warnings in unrelated components. Verification used the H2 test profile; no local MariaDB/MySQL migration or production database change was made. Phase 4 is committed as `97f3f30`.
+
+### Phase 5 progress — current working tree
+
+Students can submit a referral with title, description, host, location, deadline, source reference, and an optional note. The service derives both submitter and university from the authenticated student profile. Pending referrals are stored separately from vacancies, appear only in the student's own referral list and that university's supervisor queue, and do not enter the student opportunity feed. A university supervisor can approve and publish the referral as a verified university-scoped opportunity in one transaction, or reject it with a required reason. Both verdicts are retained and notify the referring student; approval also uses the existing share history and student publication fan-out. Review is row-locked to prevent concurrent verdicts.
+
+The additive migration is `backend/migration/add_opportunity_referrals.sql`; it has not been applied to MariaDB/MySQL. The full backend H2 suite passed 649 tests in 73 suites with 0 failures, errors, or skips. Focused integration assertions cover identity derivation, student and university isolation, pending feed invisibility, approval publication, rejection retention/notification, foreign-university denial, and duplicate review denial. The full frontend suite passed 219 tests in 31 suites. The production build completed with existing lint warnings in unrelated files. Production database compatibility remains unverified until migration rehearsal.
 
 ## Verification done in this continuation
 
@@ -93,12 +99,13 @@ Opportunity history is available from the advert detail surfaces in the student 
 
 ## Final verification in this continuation
 
-- Full backend suite: 642 tests passed, 0 failures, 0 errors, 0 skipped (`./mvnw -q test`).
-- Full frontend suite: 31 suites / 216 tests passed (`CI=true npm test -- --watchAll=false --runInBand`). Existing React `act(...)` warnings were logged; assertions passed.
-- Frontend production build completed (`npm run build`).
-- Browser walkthrough on isolated local dev ports: loaded sign-in, authenticated against the local H2 dev data, opened `/admin/opportunities`, and confirmed the empty moderation inbox state rendered. The existing application on port 8082 was not stopped or modified by the walkthrough.
+- Full backend suite for Phase 5: 649 tests across 73 suites passed, with 0 failures, errors, or skips (`./mvnw -q test`, H2).
+- Full frontend suite: 31 suites / 219 tests passed (`CI=true npm test -- --watchAll=false --runInBand`). Existing React Router and `act(...)` warnings were logged; assertions passed.
+- Frontend production build completed (`npm run build`); existing lint warnings are in unrelated components.
+- The referral flow was covered by MockMvc integration tests and the student form interaction test. No populated browser walkthrough of the new referral flow has been run.
+- The earlier browser walkthrough on isolated local dev ports loaded sign-in, authenticated against local H2 dev data, opened `/admin/opportunities`, and confirmed the empty moderation inbox state rendered. The existing application on port 8082 was not stopped or modified by that walkthrough.
 - `git diff --check` passed.
-- The MySQL migration remains unapplied because the local MySQL endpoint was unavailable. No database migration has been claimed as complete.
+- `add_opportunity_referrals.sql` has not been applied or rehearsed against MySQL/MariaDB. No database migration has been claimed as complete.
 
 The startup stall investigation remains pending. The browser walkthrough confirmed a successful local login and admin inbox render; it did not diagnose the separate startup stall reported earlier.
 
@@ -108,4 +115,4 @@ The startup stall investigation has not been completed. Prior local observations
 
 ## Local state to preserve
 
-All current changes are uncommitted. The existing untracked `docs/BRANCH_ANALYSIS_PLAN.md` predates this handoff and must be preserved. The active checkout is `fred`; do not switch branches until the local changes have been reviewed or committed.
+Phase 5 changes in the current working tree are uncommitted. The existing untracked `docs/BRANCH_ANALYSIS_PLAN.md` predates this work and must be preserved. The active checkout is `fred`; do not switch branches until the local changes have been reviewed or committed.

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import OpportunityForm from './OpportunityForm';
 import OpportunityEvidence from './OpportunityEvidence';
 import OpportunityHistory from './OpportunityHistory';
-import { closeOpportunityShare, fetchSharedOpportunities, fetchUniversityOpportunities } from '../../services/api';
+import { closeOpportunityShare, fetchSharedOpportunities, fetchUniversityOpportunities, fetchOpportunityReferralQueue, reviewOpportunityReferral } from '../../services/api';
 
 const readable = (value) => value?.replaceAll('_', ' ').toLowerCase() || 'Unknown';
 
@@ -10,6 +10,7 @@ const readable = (value) => value?.replaceAll('_', ' ').toLowerCase() || 'Unknow
 export default function UniversityOpportunities() {
   const [adverts, setAdverts] = useState([]);
   const [shares, setShares] = useState([]);
+  const [referrals, setReferrals] = useState([]);
   const [editing, setEditing] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -18,12 +19,14 @@ export default function UniversityOpportunities() {
     setLoading(true);
     setError('');
     try {
-      const [owned, shared] = await Promise.all([
+      const [owned, shared, referralRows] = await Promise.all([
         fetchUniversityOpportunities(),
         fetchSharedOpportunities(),
+        fetchOpportunityReferralQueue(),
       ]);
       setAdverts(owned);
       setShares(shared);
+      setReferrals(referralRows);
     } catch (cause) {
       setError(cause.message || 'Could not load university opportunities.');
     } finally {
@@ -51,8 +54,34 @@ export default function UniversityOpportunities() {
 
   const shareFor = (id) => shares.find((share) => share.vacancyId === id);
 
+  const decideReferral = async (referral, decision) => {
+    const note = window.prompt(decision === 'REJECTED' ? 'Reason for declining this referral:' : 'Note for the student (optional):');
+    if (note === null || (decision === 'REJECTED' && !note.trim())) return;
+    try {
+      await reviewOpportunityReferral(referral.id, decision, note.trim());
+      await refresh();
+    } catch (cause) {
+      setError(cause.message || 'Could not review this referral.');
+    }
+  };
+
   return (
     <div className="space-y-6">
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Student opportunity referrals</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400">Pending referrals are private to this university. Approval publishes them to eligible students here.</p>
+        </div>
+        {!loading && referrals.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-5 text-sm text-slate-500">No student referrals are waiting for review.</p> : referrals.map((referral) => (
+          <article key={referral.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap justify-between gap-2"><h3 className="font-semibold">{referral.title} · {referral.externalOrgName}</h3><span className="text-xs">Deadline {referral.deadline}</span></div>
+            <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">{referral.description}</p>
+            <p className="mt-2 break-words text-xs text-slate-500">Source: {referral.sourceReference}{referral.location ? ` · ${referral.location}` : ''}</p>
+            {referral.note && <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">Student note: {referral.note}</p>}
+            <div className="mt-4 flex gap-2"><button type="button" onClick={() => decideReferral(referral, 'APPROVED')} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white">Approve and publish</button><button type="button" onClick={() => decideReferral(referral, 'REJECTED')} className="rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-700">Decline</button></div>
+          </article>
+        ))}
+      </section>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Publish a university opportunity</h2>
         <p className="mt-1 mb-4 text-sm text-slate-600 dark:text-slate-400">Published opportunities are shared automatically with eligible students at this university.</p>

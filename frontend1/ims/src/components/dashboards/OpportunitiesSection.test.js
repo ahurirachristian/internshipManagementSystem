@@ -12,12 +12,16 @@ jest.mock('../../services/api', () => ({
   fetchOpportunityFeed: jest.fn(),
   fetchApplications: jest.fn(),
   applyToVacancy: jest.fn(),
+  fetchMyOpportunityReferrals: jest.fn(),
+  submitOpportunityReferral: jest.fn(),
 }));
 
 const {
   fetchOpportunityFeed,
   fetchApplications,
   applyToVacancy,
+  fetchMyOpportunityReferrals,
+  submitOpportunityReferral,
 } = require('../../services/api');
 
 const FEED = [
@@ -57,6 +61,7 @@ describe('OpportunitiesSection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     fetchApplications.mockResolvedValue([]);
+    fetchMyOpportunityReferrals.mockResolvedValue([]);
   });
 
   test('renders the scoped feed returned by the opportunity endpoint', async () => {
@@ -115,6 +120,28 @@ describe('OpportunitiesSection', () => {
     expect(screen.getByText('Frontend intern')).toBeInTheDocument();
     expect(screen.getByText('SUBMITTED')).toBeInTheDocument();
     expect(screen.getByText(/Submitted 2026-10-03/)).toBeInTheDocument();
+  });
+
+  test('student referral is submitted privately and appears in my referrals', async () => {
+    fetchOpportunityFeed.mockResolvedValue([]);
+    fetchMyOpportunityReferrals.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { id: 71, title: 'Backend intern', externalOrgName: 'Example Labs', status: 'PENDING' },
+    ]);
+    submitOpportunityReferral.mockResolvedValue({ id: 71 });
+    render(<OpportunitiesSection />);
+
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Opportunity title' }), { target: { value: 'Backend intern' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Organization' }), { target: { value: 'Example Labs' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Opportunity details' }), { target: { value: 'Build APIs.' } });
+    fireEvent.change(screen.getByLabelText('Application deadline'), { target: { value: '2027-01-30' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Source or advert link' }), { target: { value: 'https://example.org/job' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send to university review' }));
+
+    expect(await screen.findByText('Your opportunity referral was sent privately to your university for review.')).toBeInTheDocument();
+    expect(await screen.findByText('Backend intern · Example Labs')).toBeInTheDocument();
+    expect(submitOpportunityReferral).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Backend intern', externalOrgName: 'Example Labs', sourceReference: 'https://example.org/job',
+    }));
   });
 
   test('a failed feed load is shown verbatim', async () => {

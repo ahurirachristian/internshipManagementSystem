@@ -4,9 +4,12 @@ import {
   applyToVacancy,
   fetchApplications,
   fetchOpportunityFeed,
+  fetchMyOpportunityReferrals,
+  submitOpportunityReferral,
 } from '../../services/api';
 import OpportunityCard from '../ui/OpportunityCard';
 import OpportunityHistory from './OpportunityHistory';
+import { CONTROL_CLASS } from '../ui/formControls';
 
 /**
  * S7.2 (opportunity plan §8.8): the student's opportunity tab — the scoped
@@ -33,6 +36,9 @@ import OpportunityHistory from './OpportunityHistory';
 export default function OpportunitiesSection() {
   const [feed, setFeed] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [referrals, setReferrals] = useState([]);
+  const [referralForm, setReferralForm] = useState({ title: '', description: '', externalOrgName: '', location: '', deadline: '', sourceReference: '', note: '' });
+  const [submittingReferral, setSubmittingReferral] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -42,12 +48,14 @@ export default function OpportunitiesSection() {
     setLoading(true);
     setError('');
     try {
-      const [feedRows, applicationRows] = await Promise.all([
+      const [feedRows, applicationRows, referralRows] = await Promise.all([
         fetchOpportunityFeed(),
         fetchApplications(),
+        fetchMyOpportunityReferrals(),
       ]);
       setFeed(Array.isArray(feedRows) ? feedRows : []);
       setApplications(Array.isArray(applicationRows) ? applicationRows : []);
+      setReferrals(Array.isArray(referralRows) ? referralRows : []);
     } catch (err) {
       setError(err.message || 'Unable to load opportunities.');
     } finally {
@@ -71,6 +79,23 @@ export default function OpportunitiesSection() {
       setError(err.message || 'Unable to submit your application.');
     } finally {
       setApplyingId(null);
+    }
+  }
+
+  async function handleReferralSubmit(event) {
+    event.preventDefault();
+    setSubmittingReferral(true);
+    setError('');
+    setNotice('');
+    try {
+      await submitOpportunityReferral(referralForm);
+      setReferralForm({ title: '', description: '', externalOrgName: '', location: '', deadline: '', sourceReference: '', note: '' });
+      setNotice('Your opportunity referral was sent privately to your university for review.');
+      setReferrals(await fetchMyOpportunityReferrals());
+    } catch (err) {
+      setError(err.message || 'Unable to submit your referral.');
+    } finally {
+      setSubmittingReferral(false);
     }
   }
 
@@ -101,6 +126,31 @@ export default function OpportunitiesSection() {
           <span className="font-medium">{error}</span>
         </div>
       )}
+
+      <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs p-6">
+        <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 mb-1">Refer an opportunity</h2>
+        <p className="text-xs text-slate-500 mb-4">Your referral is visible only to you and your university reviewers until they approve it.</p>
+        <form onSubmit={handleReferralSubmit} className="grid gap-3 md:grid-cols-2">
+          <input required maxLength={200} aria-label="Opportunity title" placeholder="Opportunity title" value={referralForm.title} onChange={(e) => setReferralForm({ ...referralForm, title: e.target.value })} className={CONTROL_CLASS} />
+          <input required maxLength={200} aria-label="Organization" placeholder="Organization" value={referralForm.externalOrgName} onChange={(e) => setReferralForm({ ...referralForm, externalOrgName: e.target.value })} className={CONTROL_CLASS} />
+          <input aria-label="Location" placeholder="Location (optional)" value={referralForm.location} onChange={(e) => setReferralForm({ ...referralForm, location: e.target.value })} className={CONTROL_CLASS} />
+          <label className="text-xs text-slate-600 dark:text-slate-300">Application deadline<input required type="date" min={new Date().toISOString().slice(0, 10)} value={referralForm.deadline} onChange={(e) => setReferralForm({ ...referralForm, deadline: e.target.value })} className={CONTROL_CLASS} /></label>
+          <textarea required aria-label="Opportunity details" placeholder="Opportunity details" value={referralForm.description} onChange={(e) => setReferralForm({ ...referralForm, description: e.target.value })} className={`${CONTROL_CLASS} md:col-span-2 min-h-24`} />
+          <input required maxLength={500} aria-label="Source or advert link" placeholder="Source or advert link / where you found it" value={referralForm.sourceReference} onChange={(e) => setReferralForm({ ...referralForm, sourceReference: e.target.value })} className={`${CONTROL_CLASS} md:col-span-2`} />
+          <textarea maxLength={500} aria-label="Note to university" placeholder="Why might this suit students? (optional)" value={referralForm.note} onChange={(e) => setReferralForm({ ...referralForm, note: e.target.value })} className={`${CONTROL_CLASS} md:col-span-2`} />
+          <button disabled={submittingReferral} className="justify-self-start rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{submittingReferral ? 'Sending…' : 'Send to university review'}</button>
+        </form>
+        <div className="mt-5 space-y-2" aria-label="My opportunity referrals">
+          <h3 className="text-sm font-semibold">My referrals</h3>
+          {referrals.length === 0 ? <p className="text-xs text-slate-500">You have not referred an opportunity yet.</p> : referrals.map((referral) => (
+            <article key={referral.id} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+              <div className="flex flex-wrap justify-between gap-2"><strong className="text-sm">{referral.title} · {referral.externalOrgName}</strong><span className="text-xs font-semibold">{referral.status}</span></div>
+              {referral.reviewNote && <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">University note: {referral.reviewNote}</p>}
+              {referral.vacancyId && <p className="mt-1 text-xs text-emerald-700">Approved and published to eligible students.</p>}
+            </article>
+          ))}
+        </div>
+      </section>
 
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs p-6">
         <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 mb-1">

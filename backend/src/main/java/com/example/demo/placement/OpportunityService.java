@@ -165,7 +165,7 @@ public class OpportunityService {
         // student share are one transaction, so no published advert can be left
         // absent from the university feed by a second manual step.
         if (derived.origin() == Vacancy.Origin.UNIVERSITY) {
-            publishUniversityAdvert(actor, saved);
+            publishLocalUniversityShare(actor, saved);
         }
 
         OpportunitySubmission proposal = null;
@@ -425,8 +425,8 @@ public class OpportunityService {
                 .toList();
     }
 
-    /** Create the R5 local share and its complete audit/notification fan-out. */
-    private void publishUniversityAdvert(UserEntity actor, Vacancy advert) {
+    /** Create a university-local share and its complete audit/notification fan-out. */
+    void publishLocalUniversityShare(UserEntity actor, Vacancy advert) {
         Long universityId = actor.getUniversityId();
         OpportunityShare share = new OpportunityShare();
         share.setVacancyId(advert.getId());
