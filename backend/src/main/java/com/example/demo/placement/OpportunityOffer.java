@@ -21,8 +21,10 @@ import jakarta.persistence.UniqueConstraint;
  * global broadcast.
  *
  * <p>{@link Status} is a closed vocabulary so the S2.1 transition service can
- * exhaustively check legality: {@code OFFERED} → {@code ACCEPTED | DECLINED} →
- * {@code SHARED | CLOSED}. The transitions themselves are validated by that service,
+ * exhaustively check legacy offer legality: {@code OFFERED} →
+ * {@code ACCEPTED | DECLINED} → {@code SHARED | CLOSED}. {@code PUBLISHED} marks
+ * a central publication directly to both the university and its students; it is
+ * not an unanswered offer. The transitions themselves are validated by that service,
  * not here, matching how {@code RoleRequest} leaves status to its service — but the
  * states it validates between are named constants, so a typo cannot invent a state.
  *
@@ -43,8 +45,9 @@ import jakarta.persistence.UniqueConstraint;
 public class OpportunityOffer {
 
     /**
-     * {@code OFFERED} → {@code ACCEPTED | DECLINED}, {@code ACCEPTED} →
-     * {@code SHARED | CLOSED}. Terminal: {@code DECLINED}, {@code CLOSED}.
+     * Legacy offers: {@code OFFERED} → {@code ACCEPTED | DECLINED},
+     * {@code ACCEPTED} → {@code SHARED | CLOSED}. {@code PUBLISHED} marks direct
+     * central publication. Terminal: {@code DECLINED}, {@code CLOSED}.
      *
      * <p>{@code SHARED} is deliberately not terminal: the university accepted the
      * offer and then shared it, and may later close the share while leaving its own
@@ -54,6 +57,7 @@ public class OpportunityOffer {
         OFFERED,
         ACCEPTED,
         DECLINED,
+        PUBLISHED,
         SHARED,
         CLOSED
     }

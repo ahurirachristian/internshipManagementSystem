@@ -69,7 +69,7 @@ async function verifyIntoOfferPanel(title = 'Data intern') {
   fireEvent.click(await screen.findByRole('button', { name: `Verify ${title}` }));
   fireEvent.change(noteField(), { target: { value: 'Evidence checked and legit' } });
   record();
-  expect(await screen.findByText('Offer to universities')).toBeInTheDocument();
+  expect(await screen.findByText('Publish to universities and students')).toBeInTheDocument();
 }
 
 describe('OpportunityInbox', () => {
@@ -107,7 +107,7 @@ describe('OpportunityInbox', () => {
     );
     expect(await screen.findByRole('status')).toHaveTextContent(/is now PUBLISHED/);
     // Verified rows step into the offer panel instead of leaving the queue.
-    expect(screen.getByRole('button', { name: 'Send offers' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Publish now' })).toBeInTheDocument();
     expect(screen.getByText('Makerere University')).toBeInTheDocument();
     // The other row is untouched.
     expect(screen.getByRole('button', { name: 'Reject Lab assistant' })).toBeInTheDocument();
@@ -132,7 +132,7 @@ describe('OpportunityInbox', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(/is now REJECTED/);
     // Nothing to broadcast: the rejected row leaves the queue outright.
     expect(screen.queryByText('Lab assistant')).not.toBeInTheDocument();
-    expect(screen.queryByText('Offer to universities')).not.toBeInTheDocument();
+    expect(screen.queryByText('Publish to universities and students')).not.toBeInTheDocument();
   });
 
   test('a blank note cannot be sent', async () => {
@@ -174,7 +174,7 @@ describe('OpportunityInbox', () => {
 
   // --- S5.1: the offer broadcast ---
 
-  test('offers the selected universities with the note and retires the row', async () => {
+  test('publishes to selected universities and their students, then retires the row', async () => {
     fetchOpportunityInbox.mockResolvedValue(TWO_AWAITING);
     fetchUniversities.mockResolvedValue(THREE_UNIVERSITIES);
     transitionOpportunity.mockResolvedValue({ id: 1, status: 'PUBLISHED' });
@@ -184,16 +184,16 @@ describe('OpportunityInbox', () => {
     await verifyIntoOfferPanel();
     fireEvent.click(screen.getByRole('checkbox', { name: /Makerere University/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Kyambogo University/ }));
-    fireEvent.change(screen.getByLabelText(/Offer note/), {
+    fireEvent.change(screen.getByLabelText(/Publication note/), {
       target: { value: 'Strong ICT cohort' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Send offers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish now' }));
 
     await waitFor(() =>
       expect(offerToUniversities).toHaveBeenCalledWith(1, [11, 12], 'Strong ICT cohort'),
     );
     expect(await screen.findByRole('status')).toHaveTextContent(
-      /Offered “Data intern” to 2 universities/,
+      /Published “Data intern” to 2 universities and their students/,
     );
     // The broadcast row leaves the queue; the untouched one stays.
     expect(screen.queryByText('Data intern')).not.toBeInTheDocument();
@@ -207,7 +207,7 @@ describe('OpportunityInbox', () => {
     render(<OpportunityInbox />);
 
     await verifyIntoOfferPanel();
-    const send = screen.getByRole('button', { name: 'Send offers' });
+    const send = screen.getByRole('button', { name: 'Publish now' });
     expect(send).toBeDisabled();
 
     fireEvent.click(screen.getByRole('checkbox', { name: /Makerere University/ }));
@@ -228,14 +228,14 @@ describe('OpportunityInbox', () => {
 
     await verifyIntoOfferPanel();
     fireEvent.click(screen.getByRole('checkbox', { name: /Makerere University/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Send offers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish now' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'This opportunity has already been offered to university 11.',
     );
     // No silent success: the panel is still open and the row still queued,
     // and nothing claims the offer was sent (the earlier verify notice may stay).
-    expect(screen.getByRole('button', { name: 'Send offers' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Publish now' })).toBeInTheDocument();
     expect(screen.getByText('Data intern')).toBeInTheDocument();
     expect(screen.queryByText(/Offered “Data intern”/)).not.toBeInTheDocument();
   });
@@ -247,10 +247,10 @@ describe('OpportunityInbox', () => {
     render(<OpportunityInbox />);
 
     await verifyIntoOfferPanel();
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Decide later' }));
 
     expect(screen.queryByText('Data intern')).not.toBeInTheDocument();
-    expect(screen.queryByText('Offer to universities')).not.toBeInTheDocument();
+    expect(screen.queryByText('Publish to universities and students')).not.toBeInTheDocument();
     expect(offerToUniversities).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Reject Lab assistant' })).toBeInTheDocument();
   });

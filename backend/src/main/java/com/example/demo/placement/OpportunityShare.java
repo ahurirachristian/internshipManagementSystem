@@ -112,6 +112,12 @@ public class OpportunityShare {
     @Column(name = "target_year_of_study", length = 50)
     private String targetYearOfStudy;
 
+    @jakarta.persistence.Transient
+    private String title;
+
+    @jakarta.persistence.Transient
+    private String externalOrgName;
+
     public Long getId() {
         return id;
     }
@@ -215,4 +221,9 @@ public class OpportunityShare {
     public void setTargetYearOfStudy(String targetYearOfStudy) {
         this.targetYearOfStudy = targetYearOfStudy;
     }
+
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
+    public String getExternalOrgName() { return externalOrgName; }
+    public void setExternalOrgName(String externalOrgName) { this.externalOrgName = externalOrgName; }
 }

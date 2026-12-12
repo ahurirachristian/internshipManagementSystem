@@ -154,7 +154,7 @@ export default function OpportunityInbox() {
       const created = await offerToUniversities(offering.id, selectedIds, offerNote.trim());
       const count = Array.isArray(created) ? created.length : selectedIds.length;
       setNotice(
-        `Offered “${offering.title}” to ${count} ${count === 1 ? 'university' : 'universities'}.`,
+        `Published “${offering.title}” to ${count === 1 ? 'one university and its students' : `${count} universities and their students`}.`,
       );
       setItems((prev) => prev.filter((item) => item.id !== offering.id));
       setOffering(null);
@@ -320,10 +320,10 @@ export default function OpportunityInbox() {
                     >
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                          Offer to universities
+                          Publish to universities and students
                         </h3>
                         <span className="normal-case font-medium text-slate-500 dark:text-slate-400 text-xs">
-                          Select at least one — the note is optional context
+                          Select participating universities. Eligible students receive it immediately.
                         </span>
                       </div>
 
@@ -335,7 +335,7 @@ export default function OpportunityInbox() {
 
                       {universities.length > 0 && (
                         <ul
-                          aria-label={`Universities to offer ${item.title} to`}
+                          aria-label={`Universities to publish ${item.title} to`}
                           className="max-h-52 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800"
                         >
                           {universities.map((university) => {
@@ -367,9 +367,9 @@ export default function OpportunityInbox() {
                         htmlFor={`offer-note-${item.id}`}
                         className="block text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200"
                       >
-                        Offer note
+                        Publication note
                         <span className="normal-case font-medium text-slate-500 dark:text-slate-400 ml-2">
-                          Optional — why these universities
+                          Optional context for the publication
                         </span>
                       </label>
                       <textarea
@@ -378,7 +378,7 @@ export default function OpportunityInbox() {
                         value={offerNote}
                         onChange={(e) => setOfferNote(e.target.value)}
                         className={CONTROL_CLASS}
-                        placeholder="Strong ICT cohort at these institutions..."
+                        placeholder="Why these universities are included..."
                       />
                       <div className="flex items-center gap-2">
                         <button
@@ -387,7 +387,7 @@ export default function OpportunityInbox() {
                           disabled={selectedIds.length === 0 || sending}
                           className="px-3.5 py-2 rounded-xl text-xs font-bold bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         >
-                          Send offers
+                          Publish now
                         </button>
                         <button
                           type="button"
@@ -395,7 +395,7 @@ export default function OpportunityInbox() {
                           disabled={sending}
                           className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                         >
-                          Dismiss
+                          Decide later
                         </button>
                       </div>
                     </div>

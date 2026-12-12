@@ -379,13 +379,15 @@ public class OpportunityController {
      */
     @PostMapping("/{id}/share/close")
     @PreAuthorize("hasAuthority('SUPERVISOR')")
-    public ResponseEntity<OpportunityShare> closeShare(@PathVariable Long id, Principal principal) {
+    public ResponseEntity<OpportunityShare> closeShare(@PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> body, Principal principal) {
         UserEntity actor = principal == null ? null
                 : userRepository.findByUsername(principal.getName()).orElse(null);
         if (actor == null) {
             throw new AccessDeniedException("A close must come from a known session.");
         }
-        return ResponseEntity.ok(opportunityTransitionService.closeShare(actor, id));
+        return ResponseEntity.ok(opportunityTransitionService.closeShare(actor, id,
+                body == null ? null : body.get("reason")));
     }
 
     /**

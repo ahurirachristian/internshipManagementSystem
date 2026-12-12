@@ -4,14 +4,11 @@
  *
  * Three lists, one page, all session-scoped by the server:
  *
- * - **Offers** (`GET /api/opportunities/offers`, S5.2) answered with
- *   `POST /{id}/offers/{offerId}/respond` — binary ACCEPTED/DECLINED plus an
- *   optional note. An answered offer keeps its outcome on screen instead of
- *   vanishing: knowing you already declined something is part of the story,
- *   and the server would 409 a second answer anyway. An ACCEPTED offer gains
- *   the "Share with students" action — an offer that was never accepted has
- *   no share button at all, because the server would refuse it (409) and the
- *   UI does not offer moves that cannot land.
+ * - **Legacy offers** (`GET /api/opportunities/offers`) retain their
+ *   ACCEPTED/DECLINED and university sharing workflow for records created before
+ *   central publication was introduced.
+ * - **Central publications** are already visible to eligible students. The
+ *   university can suppress only its own share, with a required recorded reason.
  *
  * - **Proposals** (`GET /api/opportunities/submissions`, S6.2) reviewed with
  *   `POST /{id}/submissions/{submissionId}/respond` — APPROVED or REJECTED.
@@ -39,6 +36,8 @@ import {
   respondToOffer,
   respondToSubmission,
   shareOpportunity,
+  closeOpportunityShare,
+  fetchSharedOpportunities,
 } from '../../services/api';
 
 const STATUS_STYLES = {
@@ -50,6 +49,7 @@ const STATUS_STYLES = {
   REJECTED: 'bg-rose-50 text-rose-700 border-rose-200',
   SHARED: 'bg-teal-50 text-teal-700 border-teal-200',
   CLOSED: 'bg-slate-100 text-slate-600 border-slate-200',
+  PUBLISHED: 'bg-teal-50 text-teal-700 border-teal-200',
 };
 
 /** "1, 2 ,3" → ['1', '2', '3']; blank → undefined (whole university). */
@@ -77,6 +77,7 @@ export default function OfferInbox() {
   const [items, setItems] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [shares, setShares] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -89,6 +90,8 @@ export default function OfferInbox() {
   const [sharing, setSharing] = useState(null);
   const [note, setNote] = useState('');
   const [shareNote, setShareNote] = useState('');
+  const [suppression, setSuppression] = useState(null);
+  const [suppressionReason, setSuppressionReason] = useState('');
   const [programmeIds, setProgrammeIds] = useState('');
   const [departmentIds, setDepartmentIds] = useState('');
   const [yearsOfStudy, setYearsOfStudy] = useState('');
@@ -98,15 +101,17 @@ export default function OfferInbox() {
     let cancelled = false;
     (async () => {
       try {
-        const [offersData, submissionsData, applicationData] = await Promise.all([
+        const [offersData, submissionsData, applicationData, sharesData] = await Promise.all([
           fetchOfferInbox(),
           fetchSubmissionQueue(),
           fetchApplications(),
+          fetchSharedOpportunities(),
         ]);
         if (!cancelled) {
           setItems(Array.isArray(offersData) ? offersData : []);
           setSubmissions(Array.isArray(submissionsData) ? submissionsData : []);
           setApplications(Array.isArray(applicationData) ? applicationData : []);
+          setShares(Array.isArray(sharesData) ? sharesData : []);
         }
       } catch (err) {
         if (!cancelled) setError(err.message || 'Unable to load the inbox.');
@@ -280,6 +285,25 @@ export default function OfferInbox() {
     }
   }
 
+  async function submitSuppression() {
+    if (!suppression || !suppressionReason.trim()) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      await closeOpportunityShare(suppression.vacancyId, suppressionReason.trim());
+      setShares((previous) => previous.map((row) => row.vacancyId === suppression.vacancyId
+        ? { ...row, status: 'CLOSED', note: [row.note, `Suppressed: ${suppressionReason.trim()}`].filter(Boolean).join(' | ') }
+        : row));
+      setNotice('This opportunity was suppressed from your students’ feed. The decision was recorded.');
+      setSuppression(null);
+      setSuppressionReason('');
+    } catch (err) {
+      setError(err.message || 'Unable to suppress the opportunity.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   const shareForm = sharing ? (
     <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
       <label
@@ -378,7 +402,7 @@ export default function OfferInbox() {
   return (
     <DashboardLayout
       title="Offer inbox"
-      subtitle="Accept offers, review proposals, and share opportunities with your students"
+      subtitle="Review proposals and moderate published opportunities"
       searchable={false}
     >
       <div className="space-y-6 max-w-7xl mx-auto">
@@ -426,18 +450,17 @@ export default function OfferInbox() {
           </div>
         )}
 
-        {!loading && items.length === 0 && submissions.length === 0 && applications.length === 0 && !error && (
+        {!loading && items.length === 0 && submissions.length === 0 && applications.length === 0 && shares.length === 0 && !error && (
           <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 shadow-xs">
             <div className="max-w-sm mx-auto flex flex-col items-center text-center">
               <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-400 mb-3">
                 <FileText className="w-6 h-6" aria-hidden="true" />
               </div>
               <h2 className="text-base font-bold text-slate-800 dark:text-slate-200">
-                No opportunities have been offered to your university yet
+                No opportunities are available for university review
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                The super admin offers published adverts here. Accepted offers can then be
-                shared with your students.
+                Central publications appear in the published list; older offers and proposals appear here when they need review.
               </p>
             </div>
           </section>
@@ -493,7 +516,9 @@ export default function OfferInbox() {
               const formOpen = answering && answering.id === offer.id;
               const shareOpen = sharing && sharing.kind === 'offer' && sharing.id === offer.id;
               const answered = offer.status !== 'OFFERED';
+              const legacyOffer = ['OFFERED', 'ACCEPTED'].includes(offer.status);
               const canShare = offer.status === 'ACCEPTED';
+              const centralPublication = offer.status === 'PUBLISHED';
               return (
                 <li
                   key={offer.id}
@@ -514,7 +539,7 @@ export default function OfferInbox() {
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        Offered {offer.offeredAt ? `on ${offer.offeredAt.slice(0, 10)}` : ''}
+                          {centralPublication ? 'Published' : 'Offered'} {offer.offeredAt ? `on ${offer.offeredAt.slice(0, 10)}` : ''}
                         {offer.note ? ` · ${offer.note}` : ''}
                         {offer.responseNote ? ` · Your note: ${offer.responseNote}` : ''}
                       </p>
@@ -522,7 +547,7 @@ export default function OfferInbox() {
 
                     {!formOpen && !shareOpen && (
                       <div className="flex items-center gap-2 shrink-0">
-                        {!answered && (
+                        {!answered && legacyOffer && (
                           <>
                             <button
                               type="button"
@@ -542,7 +567,7 @@ export default function OfferInbox() {
                             </button>
                           </>
                         )}
-                        {canShare && (
+                        {canShare && legacyOffer && (
                           <button
                             type="button"
                             onClick={() => openShare('offer', offer.id, offer.vacancyId)}
@@ -607,6 +632,40 @@ export default function OfferInbox() {
               );
             })}
           </ul>
+        )}
+
+        {!loading && shares.length > 0 && (
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Published to your university</h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">These opportunities are already visible to eligible students. Suppression removes only your university’s share and records the reason.</p>
+            </div>
+            <ul aria-label="Published opportunities" className="space-y-3">
+              {shares.map((share) => (
+                <li key={share.id} className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold">{share.title || `Opportunity #${share.vacancyId}`}</h3>
+                      <p className="mt-1 text-xs text-slate-500">{share.status} · Published {share.sharedAt ? share.sharedAt.slice(0, 10) : ''}{share.note ? ` · ${share.note}` : ''}</p>
+                    </div>
+                    {share.status === 'SHARED' && !suppression && (
+                      <button type="button" onClick={() => { setSuppression(share); setSuppressionReason(''); }} className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-bold text-white hover:bg-rose-700">Suppress for our students</button>
+                    )}
+                  </div>
+                  {suppression?.id === share.id && (
+                    <div className="mt-3 space-y-2 border-t pt-3">
+                      <label htmlFor={`suppression-${share.id}`} className="block text-xs font-bold">Reason for suppression (required)</label>
+                      <textarea id={`suppression-${share.id}`} value={suppressionReason} onChange={(event) => setSuppressionReason(event.target.value)} maxLength={500} rows={2} className={CONTROL_CLASS} />
+                      <div className="flex gap-2">
+                        <button type="button" disabled={!suppressionReason.trim() || submitting} onClick={submitSuppression} className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Record suppression</button>
+                        <button type="button" disabled={submitting} onClick={() => setSuppression(null)} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold">Cancel</button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
         {!loading && submissions.length > 0 && (

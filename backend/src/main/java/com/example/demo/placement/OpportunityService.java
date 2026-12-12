@@ -454,24 +454,22 @@ public class OpportunityService {
      * already holds is a 409 rather than a duplicate row two inboxes would
      * both act on.
      *
-     * <p>Nothing here trusts the body beyond the ids and the note: the offer is
-     * born {@code OFFERED}, {@code offered_by}/{@code offered_at} are the
-     * session's, and each creation appends one §5.10 history row (from {@code
-     * null} — the offer has no predecessor) so the S8.2 trail shows where the
-     * relay began. Recipients follow the §9 catalog: each university's own
-     * {@code SUPERVISOR} accounts, looked up server-side (L15), never a list the
-     * client supplies.
+     * <p>This is the central publish action: every target gets a paired offer
+     * and live share, history rows, university notice, eligible-student notice,
+     * and audit entry in this transaction. The university set and student
+     * recipients are both resolved server-side; university ids are validated
+     * before any writes.
      */
     public List<OpportunityOffer> offerToUniversities(UserEntity actor, Long vacancyId,
             OpportunityOfferCreateRequest request) {
         if (!Boolean.TRUE.equals(actor.getSuperAdmin())) {
-            throw new AccessDeniedException("Only a super admin can offer an opportunity to universities.");
+            throw new AccessDeniedException("Only a super admin can publish an opportunity to universities.");
         }
         Vacancy advert = vacancyRepository.findById(vacancyId)
                 .orElseThrow(() -> new java.util.NoSuchElementException("Opportunity not found."));
         if (advert.getStatus() != Vacancy.Status.PUBLISHED) {
             throw new IllegalStateException(
-                    "Only a published opportunity can be offered to universities.");
+                    "Only a published opportunity can be published to universities.");
         }
         if (advert.getVerificationStatus() != Vacancy.VerificationStatus.VERIFIED) {
             throw new IllegalStateException(
@@ -485,7 +483,7 @@ public class OpportunityService {
                         .distinct()
                         .toList();
         if (targets.isEmpty()) {
-            throw new IllegalArgumentException("Choose at least one university to offer this opportunity to.");
+            throw new IllegalArgumentException("Choose at least one university to publish this opportunity to.");
         }
         if (request.note() != null && request.note().length() > 500) {
             throw new IllegalArgumentException("An offer note may not exceed 500 characters.");
@@ -494,9 +492,10 @@ public class OpportunityService {
 
         List<OpportunityOffer> created = new java.util.ArrayList<>();
         for (Long universityId : targets) {
-            if (offerRepository.existsByVacancyIdAndUniversityId(vacancyId, universityId)) {
+            if (offerRepository.existsByVacancyIdAndUniversityId(vacancyId, universityId)
+                    || shareRepository.existsByVacancyIdAndUniversityId(vacancyId, universityId)) {
                 throw new IllegalStateException(
-                        "This opportunity has already been offered to university " + universityId + ".");
+                        "This opportunity has already been published to university " + universityId + ".");
             }
         }
         for (Long universityId : targets) {
@@ -531,7 +530,11 @@ public class OpportunityService {
         if (actor.getUniversityId() == null) {
             throw new AccessDeniedException("Your account is not linked to a university.");
         }
-        return offerRepository.findByUniversityIdOrderByOfferedAtDesc(actor.getUniversityId());
+        return offerRepository.findByUniversityIdOrderByOfferedAtDesc(actor.getUniversityId()).stream()
+                // Central publications have their own university share list; this
+                // endpoint remains the inbox for legacy offers that need a response.
+                .filter(offer -> offer.getStatus() != OpportunityOffer.Status.PUBLISHED)
+                .toList();
     }
 
     /**
@@ -545,7 +548,12 @@ public class OpportunityService {
         if (actor.getUniversityId() == null) {
             throw new AccessDeniedException("Your account is not linked to a university.");
         }
-        return shareRepository.findByUniversityIdOrderBySharedAtDesc(actor.getUniversityId());
+        return shareRepository.findByUniversityIdOrderBySharedAtDesc(actor.getUniversityId()).stream()
+                .peek(share -> vacancyRepository.findById(share.getVacancyId()).ifPresent(advert -> {
+                    share.setTitle(advert.getTitle());
+                    share.setExternalOrgName(advert.getExternalOrgName());
+                }))
+                .toList();
     }
 
     /**
@@ -705,7 +713,7 @@ public class OpportunityService {
         }
     }
 
-    /** One offer row + its §5.10 history row + its §9 notification + its audit row. */
+    /** One central publication row. Offer and share remain paired for audit and compatibility. */
     private OpportunityOffer publishOffer(UserEntity actor, Vacancy advert, Long universityId,
             String note) {
         OpportunityOffer offer = new OpportunityOffer();
@@ -714,6 +722,7 @@ public class OpportunityService {
         offer.setNote(note);
         offer.setOfferedBy(actor.getId());
         offer.setOfferedAt(LocalDateTime.now());
+        offer.setStatus(OpportunityOffer.Status.PUBLISHED);
         OpportunityOffer saved = offerRepository.save(offer);
 
         OpportunityStatusHistory row = new OpportunityStatusHistory();
@@ -721,19 +730,73 @@ public class OpportunityService {
         row.setUniversityId(universityId);
         row.setRelayType(OpportunityStatusHistory.RELAY_OFFER);
         row.setFromStatus(null);
-        row.setToStatus(OpportunityOffer.Status.OFFERED.name());
+        row.setToStatus("PUBLISHED");
         row.setChangedBy(actor.getId());
         historyRepository.save(row);
 
-        notificationService.notify(supervisorIds(universityId), "OPPORTUNITY_OFFERED",
-                "New opportunity offered to your university",
-                "\"" + advert.getTitle() + "\" was offered to your university.",
+        OpportunityShare share = new OpportunityShare();
+        share.setVacancyId(advert.getId());
+        share.setUniversityId(universityId);
+        share.setOfferId(saved.getId());
+        share.setStatus(OpportunityShare.Status.SHARED);
+        share.setNote(note == null || note.isBlank() ? null : note.trim());
+        share.setSharedBy(actor.getId());
+        share.setTargetProgrammeIds(advert.getTargetProgrammeIds());
+        share.setTargetDepartmentIds(advert.getTargetDepartmentIds());
+        share.setTargetYearOfStudy(advert.getTargetYearOfStudy());
+        OpportunityShare savedShare = shareRepository.save(share);
+
+        OpportunityStatusHistory shareHistory = new OpportunityStatusHistory();
+        shareHistory.setVacancyId(advert.getId());
+        shareHistory.setUniversityId(universityId);
+        shareHistory.setRelayType(OpportunityStatusHistory.RELAY_SHARE);
+        shareHistory.setFromStatus(null);
+        shareHistory.setToStatus(OpportunityShare.Status.SHARED.name());
+        shareHistory.setChangedBy(actor.getId());
+        historyRepository.save(shareHistory);
+
+        notificationService.notify(supervisorIds(universityId), "OPPORTUNITY_PUBLISHED",
+                "New opportunity published to your students",
+                "\"" + advert.getTitle() + "\" is now available to eligible students at your university.",
                 "/university/opportunities");
-        auditLogService.log(actor.getUsername(), actor.getRole().name(), "OPPORTUNITY_OFFERED",
-                "OpportunityOffer",
-                "Offer " + saved.getId() + " (university " + universityId
-                        + ") created for opportunity " + advert.getId(), null);
+        notificationService.notifyFanout(matchingStudentIds(savedShare), "OPPORTUNITY_SHARED",
+                "New internship opportunity",
+                "\"" + advert.getTitle() + "\" is available at your university.",
+                "/student/dashboard");
+        auditLogService.log(actor.getUsername(), actor.getRole().name(), "OPPORTUNITY_PUBLISHED",
+                "OpportunityShare", "Opportunity " + advert.getId() + " published to university "
+                        + universityId + " and its eligible students", null);
         return saved;
+    }
+
+    /** Student recipients are resolved server-side from the advert/share audience. */
+    private List<Long> matchingStudentIds(OpportunityShare share) {
+        Set<Integer> programmes = csvInts(share.getTargetProgrammeIds());
+        Set<Integer> departments = csvInts(share.getTargetDepartmentIds());
+        Set<Integer> years = csvInts(share.getTargetYearOfStudy());
+        return studentRepository.findByUniversityId(share.getUniversityId()).stream()
+                .filter(student -> matches(programmes, student.getProgrammeId()))
+                .filter(student -> matches(departments, student.getDepartmentId()))
+                .filter(student -> matches(years, student.getYearOfStudy()))
+                .map(Student::getUserId).filter(Objects::nonNull).distinct().toList();
+    }
+
+    private boolean matches(Set<Integer> filter, Long value) {
+        return filter.isEmpty() || (value != null && filter.contains(value.intValue()));
+    }
+
+    private boolean matches(Set<Integer> filter, Integer value) {
+        return filter.isEmpty() || (value != null && filter.contains(value));
+    }
+
+    private Set<Integer> csvInts(String csv) {
+        if (csv == null || csv.isBlank()) return Set.of();
+        Set<Integer> parsed = new java.util.LinkedHashSet<>();
+        for (String raw : csv.split(",")) {
+            try { parsed.add(Integer.parseInt(raw.trim())); }
+            catch (NumberFormatException ignored) { /* malformed legacy targeting is unrestricted */ }
+        }
+        return parsed;
     }
 
     /** Session decides [H5][H6][H8] — the request's own origin/status/companyId are never read. */

@@ -3,6 +3,7 @@ package com.example.demo.placement;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
@@ -30,15 +31,15 @@ import com.example.demo.university.UniversityRepository;
 import com.jayway.jsonpath.JsonPath;
 
 /**
- * Step S5.1 (opportunity plan §8.6): {@code POST /api/opportunities/{id}/offers}
- * — the super-admin broadcast of a published advert to chosen universities (R3).
+ * Phase 3 central publication through {@code POST /api/opportunities/{id}/offers}:
+ * selected universities and their eligible students receive paired live shares.
  *
  * <p>The suite is built around the four questions the plan's Tests column names
  * — super admin only [H6], unknown university → 400, re-offer → 409, and a
  * non-{@code PUBLISHED} or unverified advert → 409 — plus the two side effects that make the
  * offer real rather than a row: the §9 notification to each offered
- * university's own supervisors, and the §5.10 history row that shows where the
- * relay began.
+ * university's own supervisors, student audience notifications, share and offer
+ * rows, and §5.10 history rows.
  *
  * <p>The atomicity pin matters as much as the codes: a batch naming one good
  * and one unknown university must leave <b>zero</b> offers behind, or a later
@@ -57,9 +58,13 @@ class OpportunityOfferTest {
     @Autowired
     private UniversityRepository universityRepository;
     @Autowired
+    private com.example.demo.student.StudentRepository studentRepository;
+    @Autowired
     private VacancyRepository vacancyRepository;
     @Autowired
     private OpportunityOfferRepository offerRepository;
+    @Autowired
+    private OpportunityShareRepository shareRepository;
     @Autowired
     private OpportunityStatusHistoryRepository historyRepository;
     @Autowired
@@ -135,6 +140,7 @@ class OpportunityOfferTest {
     void superAdminOffersAPublishedAdvertToTheChosenUniversities() throws Exception {
         long uniA = university();
         long uniB = university();
+        UserEntity supervisorA = account("pubview", Role.SUPERVISOR, uniA);
         long advertId = advert(Vacancy.Status.PUBLISHED);
 
         mockMvc.perform(post("/api/opportunities/" + advertId + "/offers").with(as(superAdmin()))
@@ -142,16 +148,62 @@ class OpportunityOfferTest {
                         .content(body(uniA, uniB)))
                 .andExpect(status().isCreated());
 
+        mockMvc.perform(get("/api/opportunities/offers").with(as(supervisorA)))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$",
+                        org.hamcrest.Matchers.empty()));
+        mockMvc.perform(get("/api/opportunities/shared").with(as(supervisorA)))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$",
+                        org.hamcrest.Matchers.hasSize(1)));
+
         List<OpportunityOffer> created = offerRepository.findByVacancyId(advertId);
         assertThat(created).hasSize(2);
         assertThat(created).extracting(OpportunityOffer::getUniversityId)
                 .containsExactlyInAnyOrder(uniA, uniB);
         assertThat(created).allSatisfy(offer -> {
-            assertThat(offer.getStatus()).isEqualTo(OpportunityOffer.Status.OFFERED);
+            assertThat(offer.getStatus()).isEqualTo(OpportunityOffer.Status.PUBLISHED);
             assertThat(offer.getOfferedBy()).isEqualTo(superAdmin().getId());
             assertThat(offer.getOfferedAt()).isNotNull();
             assertThat(offer.getRespondedAt()).isNull();
         });
+        assertThat(shareRepository.findByVacancyId(advertId)).hasSize(2)
+                .allSatisfy(share -> assertThat(share.getStatus()).isEqualTo(OpportunityShare.Status.SHARED));
+    }
+
+    @Test
+    void centralPublicationNotifiesOnlyTargetUniversityAndStudentRosters() throws Exception {
+        long uniA = university();
+        long uniB = university();
+        long uniC = university();
+        UserEntity supervisorA = account("pubsup", Role.SUPERVISOR, uniA);
+        UserEntity supervisorB = account("pubsup", Role.SUPERVISOR, uniB);
+        UserEntity supervisorC = account("pubsup", Role.SUPERVISOR, uniC);
+        UserEntity studentA = account("pubstu", Role.STUDENT, uniA);
+        com.example.demo.student.Student student = new com.example.demo.student.Student();
+        student.setUserId(studentA.getId());
+        student.setUniversityId(uniA);
+        student.setFirstName("Eligible");
+        student.setLastName("Student");
+        student.setRegistrationNumber("PUB" + studentA.getId());
+        student.setStudentNumber("PUB" + studentA.getId());
+        student.setDegreeProgram("ICT");
+        student.setStartDate(LocalDate.now());
+        studentRepository.save(student);
+        long advertId = advert(Vacancy.Status.PUBLISHED);
+
+        mockMvc.perform(post("/api/opportunities/" + advertId + "/offers").with(as(superAdmin()))
+                        .contentType(MediaType.APPLICATION_JSON).content(body(uniA, uniB)))
+                .andExpect(status().isCreated());
+
+        assertThat(notificationRepository.findByRecipientUserIdAndReadFalseOrderByCreatedAtDesc(
+                supervisorA.getId())).anyMatch(n -> "OPPORTUNITY_PUBLISHED".equals(n.getType()));
+        assertThat(notificationRepository.findByRecipientUserIdAndReadFalseOrderByCreatedAtDesc(
+                supervisorB.getId())).anyMatch(n -> "OPPORTUNITY_PUBLISHED".equals(n.getType()));
+        assertThat(notificationRepository.findByRecipientUserIdAndReadFalseOrderByCreatedAtDesc(
+                supervisorC.getId())).noneMatch(n -> n.getType().startsWith("OPPORTUNITY"));
+        assertThat(notificationRepository.findByRecipientUserIdAndReadFalseOrderByCreatedAtDesc(
+                studentA.getId())).anyMatch(n -> "OPPORTUNITY_SHARED".equals(n.getType()));
     }
 
     @Test
@@ -176,16 +228,22 @@ class OpportunityOfferTest {
         offer(superAdmin(), advertId, body(uniA));
 
         List<OpportunityStatusHistory> history = historyRepository.findByVacancyIdOrderByChangedAtAsc(advertId);
-        assertThat(history).hasSize(1);
-        assertThat(history.get(0).getRelayType()).isEqualTo(OpportunityStatusHistory.RELAY_OFFER);
-        assertThat(history.get(0).getUniversityId()).isEqualTo(uniA);
-        // from is null — the relay has no predecessor (§5.10).
-        assertThat(history.get(0).getFromStatus()).isNull();
-        assertThat(history.get(0).getToStatus()).isEqualTo("OFFERED");
-        assertThat(history.get(0).getChangedBy()).isEqualTo(superAdmin().getId());
+        assertThat(history).hasSize(2);
+        assertThat(history).anySatisfy(row -> {
+            assertThat(row.getRelayType()).isEqualTo(OpportunityStatusHistory.RELAY_OFFER);
+            assertThat(row.getUniversityId()).isEqualTo(uniA);
+            assertThat(row.getFromStatus()).isNull();
+            assertThat(row.getToStatus()).isEqualTo("PUBLISHED");
+            assertThat(row.getChangedBy()).isEqualTo(superAdmin().getId());
+        });
+        assertThat(history).anySatisfy(row -> {
+            assertThat(row.getRelayType()).isEqualTo(OpportunityStatusHistory.RELAY_SHARE);
+            assertThat(row.getUniversityId()).isEqualTo(uniA);
+            assertThat(row.getToStatus()).isEqualTo("SHARED");
+        });
 
         List<AuditLog> audits = auditLogRepository.findByActionAndTargetEntity(
-                "OPPORTUNITY_OFFERED", "OpportunityOffer");
+                "OPPORTUNITY_PUBLISHED", "OpportunityShare");
         assertThat(audits).hasSize(1);
     }
 
@@ -203,8 +261,8 @@ class OpportunityOfferTest {
 
         offer(superAdmin(), advertId, body(uniA, uniB));
 
-        assertThat(noticeTypes(supervisorA)).containsExactly("OPPORTUNITY_OFFERED");
-        assertThat(noticeTypes(supervisorB)).containsExactly("OPPORTUNITY_OFFERED");
+        assertThat(noticeTypes(supervisorA)).containsExactly("OPPORTUNITY_PUBLISHED");
+        assertThat(noticeTypes(supervisorB)).containsExactly("OPPORTUNITY_PUBLISHED");
         // A university nobody offered hears nothing — the broadcast is selective (R3).
         assertThat(noticeTypes(supervisorC)).isEmpty();
     }

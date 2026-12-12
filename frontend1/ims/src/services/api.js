@@ -647,6 +647,13 @@ export async function fetchOfferInbox() {
   return parseResponse(response);
 }
 
+export async function fetchSharedOpportunities() {
+  const response = await fetch(`${API_ROOT}/api/opportunities/shared`, {
+    credentials: 'include',
+  });
+  return parseResponse(response);
+}
+
 // Answer one offer: decision is ACCEPTED or DECLINED, note is optional context.
 // A second answer is a 409 and an offer under the wrong advert path is a 404 —
 // both messages are shown verbatim.
@@ -700,6 +707,16 @@ export async function shareOpportunity(advertId, target, note) {
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
     body: JSON.stringify({ target, note }),
+  });
+  return parseResponse(response);
+}
+
+export async function closeOpportunityShare(advertId, reason) {
+  const response = await fetch(`${API_ROOT}/api/opportunities/${advertId}/share/close`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ reason }),
   });
   return parseResponse(response);
 }

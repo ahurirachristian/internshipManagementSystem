@@ -48,6 +48,14 @@ Advert forms now upload evidence through the existing scoped attachment API. The
 - Authorized company attachment metadata and download returned HTTP 200; metadata omitted the storage path and the downloaded bytes matched the uploaded file. A supervisor outside the advert audience received HTTP 404 for attachment list and upload. An unauthenticated managed-list request returned HTTP 401.
 - The walkthrough used fresh in-memory H2 on port 18082 and the frontend on port 13000, with evidence stored under `/tmp/ims-phase2-uploads`; the isolated test data disappears when the backend process stops. It did not alter MariaDB or production data.
 
+### Phase 3 progress
+
+Central publication now creates, in one transaction, a paired offer and live university share for every selected university. Each share is immediately eligible for the student feed, scoped to the advert's saved programme/department/year targeting. The service writes offer and share history, notifies each target university's supervisors, sends chunked notifications to matching students, and records audit events. Unknown universities and duplicates are validated for the full batch before writes. The super-admin interface now labels this action “Publish to universities and students.”
+
+University supervisors can see central publications in a separate list and suppress only their university's share. Suppression requires a reason, changes the share to `CLOSED`, retains the actor/time and reason alongside the original publication note, records status history, and uses the existing targeted student withdrawal notification. Other universities' shares and student feeds are unaffected. Existing legacy `OFFERED` rows still use their original accept/decline workflow; they were not rewritten.
+
+Phase 3 code and focused tests are in the current working tree. Verification covers multi-university paired publication and history, legacy offer behavior, share close/feed removal, targeted student withdrawal fan-out, and the existing 5,000-student chunking path. This is implemented on the H2 test profile; no MySQL migration or production database change was made. Phase 3 does not implement student application packets/review, automatic vacancy closure when slots fill, student referrals, or retryable notification delivery; those remain later blueprint steps.
+
 ## Verification done in this continuation
 
 - Backend `VacancyVisibilityBaselineTest`: 9 tests passed, including the legacy global/id read denials, own-company scoping, retired status endpoint, and super-admin access.

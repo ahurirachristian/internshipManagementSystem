@@ -124,6 +124,7 @@ public class OpportunityTransitionService {
         OFFER.put(OpportunityOffer.Status.ACCEPTED, List.of(
                 OpportunityOffer.Status.SHARED, OpportunityOffer.Status.CLOSED));
         OFFER.put(OpportunityOffer.Status.SHARED, List.of(OpportunityOffer.Status.CLOSED));
+        OFFER.put(OpportunityOffer.Status.PUBLISHED, List.of(OpportunityOffer.Status.CLOSED));
         OFFER.put(OpportunityOffer.Status.DECLINED, List.of());
         OFFER.put(OpportunityOffer.Status.CLOSED, List.of());
 
@@ -703,12 +704,28 @@ public class OpportunityTransitionService {
      * (a second close is 409: CLOSED is terminal).
      */
     public OpportunityShare closeShare(UserEntity actor, Long vacancyId) {
+        return closeShare(actor, vacancyId, null);
+    }
+
+    /** University-local soft suppression; the required reason is retained on the share. */
+    public OpportunityShare closeShare(UserEntity actor, Long vacancyId, String reason) {
         Long universityId = actor.getUniversityId();
         if (universityId == null) {
             throw new AccessDeniedException("Your account is not linked to a university.");
         }
         OpportunityShare share = shareRepository.findByVacancyIdAndUniversityId(vacancyId, universityId)
                 .orElseThrow(() -> new NoSuchElementException("Share not found."));
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("A suppression reason is required.");
+        }
+        if (reason.length() > 500) {
+            throw new IllegalArgumentException("A suppression reason may not exceed 500 characters.");
+        }
+        String publicationNote = share.getNote();
+        String suppressionNote = "Suppressed: " + reason.trim();
+        share.setNote(publicationNote == null || publicationNote.isBlank()
+                ? suppressionNote
+                : publicationNote + " | " + suppressionNote);
         return transitionShare(actor, share.getId(), OpportunityShare.Status.CLOSED);
     }
 

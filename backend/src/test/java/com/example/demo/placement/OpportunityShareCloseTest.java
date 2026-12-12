@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
@@ -155,7 +156,9 @@ class OpportunityShareCloseTest {
     }
 
     private void close(UserEntity actor, long advertId, int expected) throws Exception {
-        mockMvc.perform(post("/api/opportunities/" + advertId + "/share/close").with(as(actor)))
+        mockMvc.perform(post("/api/opportunities/" + advertId + "/share/close").with(as(actor))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Not suitable for our curriculum\"}"))
                 .andExpect(status().is(expected));
     }
 

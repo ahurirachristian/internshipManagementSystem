@@ -57,6 +57,7 @@ class OpportunityTransitionTest {
             OpportunityOffer.Status.ACCEPTED,
             Set.of(OpportunityOffer.Status.SHARED, OpportunityOffer.Status.CLOSED),
             OpportunityOffer.Status.SHARED, Set.of(OpportunityOffer.Status.CLOSED),
+            OpportunityOffer.Status.PUBLISHED, Set.of(OpportunityOffer.Status.CLOSED),
             OpportunityOffer.Status.DECLINED, Set.of(),
             OpportunityOffer.Status.CLOSED, Set.of());
 

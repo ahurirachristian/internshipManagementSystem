@@ -18,6 +18,8 @@ jest.mock('../../services/api', () => ({
   respondToOffer: jest.fn(),
   fetchSubmissionQueue: jest.fn(),
   fetchApplications: jest.fn(),
+  fetchSharedOpportunities: jest.fn(),
+  closeOpportunityShare: jest.fn(),
   transitionApplication: jest.fn(),
   respondToSubmission: jest.fn(),
   shareOpportunity: jest.fn(),
@@ -36,6 +38,8 @@ const {
   respondToOffer,
   fetchSubmissionQueue,
   fetchApplications,
+  fetchSharedOpportunities,
+  closeOpportunityShare,
   transitionApplication,
   respondToSubmission,
   shareOpportunity,
@@ -98,6 +102,7 @@ const ACCEPTED_OFFER = {
 
 describe('OfferInbox', () => {
   beforeEach(() => {
+    fetchSharedOpportunities.mockResolvedValue([]);
     fetchApplications.mockResolvedValue([]);
     transitionApplication.mockImplementation((id, status) => Promise.resolve({ id, status }));
   });
@@ -224,7 +229,7 @@ describe('OfferInbox', () => {
     render(<OfferInbox />);
 
     expect(
-      await screen.findByText('No opportunities have been offered to your university yet'),
+      await screen.findByText('No opportunities are available for university review'),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('list', { name: 'Offers for your university' }),
