@@ -80,6 +80,9 @@ class OpportunityMigrationDdlTest {
             if (field.isAnnotationPresent(jakarta.persistence.Id.class)) {
                 continue;
             }
+            if (field.isAnnotationPresent(jakarta.persistence.Transient.class)) {
+                continue;
+            }
             if (field.isSynthetic() || java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                 continue;
             }

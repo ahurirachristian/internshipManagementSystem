@@ -9,7 +9,7 @@ import { chartColor, seriesColor } from '../../charts/colors';
 import { ChartCard, ChartEmpty, chartThemeFor } from '../../charts/ChartCard';
 import ProgrammePlacementRateChart from './ProgrammePlacementRateChart';
 import UnevaluatedDistributionChart from './UnevaluatedDistributionChart';
-import OpportunityForm from './OpportunityForm';
+import UniversityOpportunities from './UniversityOpportunities';
 import {
   deleteStudent,
   fetchUniversityStudents,
@@ -1546,7 +1546,7 @@ export default function UniversityDashboard() {
         {activeTab === 'diaries' && renderDiaries()}
         {activeTab === 'evaluations' && renderEvaluations()}
         {activeTab === 'academic' && renderAcademicStructure()}
-        {activeTab === 'advertise' && <OpportunityForm />}
+        {activeTab === 'advertise' && <UniversityOpportunities />}
       </div>
 
       {editStudent && (

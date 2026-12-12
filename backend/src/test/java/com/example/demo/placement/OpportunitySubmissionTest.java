@@ -85,6 +85,8 @@ class OpportunitySubmissionTest {
     @Autowired
     private OpportunitySubmissionRepository submissionRepository;
     @Autowired
+    private OpportunityShareRepository shareRepository;
+    @Autowired
     private OpportunityAudienceResolver resolver;
 
     // --- Fixtures ---
@@ -308,6 +310,21 @@ class OpportunitySubmissionTest {
         assertThat(response).contains("\"verificationStatus\":\"VERIFIED\"");
         Vacancy saved = vacancyRepository.findById(idOf(response)).orElseThrow();
         assertThat(saved.getVerifiedBy()).isEqualTo(sourcingSupervisor.getId());
+        OpportunityShare share = shareRepository.findByVacancyIdAndUniversityId(saved.getId(), UNI_A)
+                .orElseThrow();
+        assertThat(share.getStatus()).isEqualTo(OpportunityShare.Status.SHARED);
+
+        String owned = mockMvc.perform(get("/api/opportunities/university/mine").with(as(sourcingSupervisor)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat((java.util.List<Integer>) JsonPath.read(owned, "$[*].id"))
+                .contains(Math.toIntExact(saved.getId()));
+        UserEntity otherUniversity = account("subsup", Role.SUPERVISOR, null, UNI_B);
+        String foreignUniversity = mockMvc.perform(get("/api/opportunities/university/mine").with(as(otherUniversity)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat((java.util.List<Integer>) JsonPath.read(foreignUniversity, "$[*].id"))
+                .doesNotContain(Math.toIntExact(saved.getId()));
     }
 
     // --- 2. The validations §8.4 names --------------------------------------

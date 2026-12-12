@@ -161,6 +161,13 @@ public class OpportunityService {
 
         Vacancy saved = vacancyRepository.save(advert);
 
+        // R5 is published by the university itself. Publication and its local
+        // student share are one transaction, so no published advert can be left
+        // absent from the university feed by a second manual step.
+        if (derived.origin() == Vacancy.Origin.UNIVERSITY) {
+            publishUniversityAdvert(actor, saved);
+        }
+
         OpportunitySubmission proposal = null;
         if (derived.origin() == Vacancy.Origin.SUPERVISOR) {
             // R6: the proposal is a submission for approval — one hop of review at
@@ -403,6 +410,54 @@ public class OpportunityService {
                     .toList();
             default -> throw new AccessDeniedException("Only companies and supervisors have submissions.");
         };
+    }
+
+    /** R5 adverts owned by the caller's university, with university tenancy from session. */
+    public List<Vacancy> listUniversityAdverts(UserEntity actor) {
+        if (!"SUPERVISOR".equals(actor.getRole().name()) || actor.getUniversityId() == null) {
+            throw new AccessDeniedException("A university-linked supervisor account is required.");
+        }
+        return shareRepository.findByUniversityIdOrderBySharedAtDesc(actor.getUniversityId()).stream()
+                .map(share -> vacancyRepository.findById(share.getVacancyId()).orElse(null))
+                .filter(Objects::nonNull)
+                .filter(vacancy -> vacancy.getOrigin() == Vacancy.Origin.UNIVERSITY)
+                .distinct()
+                .toList();
+    }
+
+    /** Create the R5 local share and its complete audit/notification fan-out. */
+    private void publishUniversityAdvert(UserEntity actor, Vacancy advert) {
+        Long universityId = actor.getUniversityId();
+        OpportunityShare share = new OpportunityShare();
+        share.setVacancyId(advert.getId());
+        share.setUniversityId(universityId);
+        share.setStatus(OpportunityShare.Status.SHARED);
+        share.setSharedBy(actor.getId());
+        share.setTargetProgrammeIds(advert.getTargetProgrammeIds());
+        share.setTargetDepartmentIds(advert.getTargetDepartmentIds());
+        share.setTargetYearOfStudy(advert.getTargetYearOfStudy());
+        OpportunityShare savedShare = shareRepository.save(share);
+
+        OpportunityStatusHistory history = new OpportunityStatusHistory();
+        history.setVacancyId(advert.getId());
+        history.setUniversityId(universityId);
+        history.setRelayType(OpportunityStatusHistory.RELAY_SHARE);
+        history.setFromStatus(null);
+        history.setToStatus(OpportunityShare.Status.SHARED.name());
+        history.setChangedBy(actor.getId());
+        historyRepository.save(history);
+
+        notificationService.notify(supervisorIds(universityId), "OPPORTUNITY_PUBLISHED",
+                "New university opportunity published",
+                "\"" + advert.getTitle() + "\" is now available to eligible students.",
+                "/university/opportunities");
+        notificationService.notifyFanout(matchingStudentIds(savedShare), "OPPORTUNITY_SHARED",
+                "New internship opportunity",
+                "\"" + advert.getTitle() + "\" is available at your university.",
+                "/student/dashboard");
+        auditLogService.log(actor.getUsername(), actor.getRole().name(), "OPPORTUNITY_PUBLISHED",
+                "OpportunityShare", "University opportunity " + advert.getId()
+                        + " published to university " + universityId + " and eligible students", null);
     }
 
     public java.util.List<Vacancy> listSuperAdminAdverts(UserEntity actor) {

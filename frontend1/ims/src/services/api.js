@@ -564,6 +564,13 @@ export async function fetchMyOpportunities() {
   return parseResponse(response);
 }
 
+export async function fetchUniversityOpportunities() {
+  const response = await fetch(`${API_ROOT}/api/opportunities/university/mine`, {
+    credentials: 'include',
+  });
+  return parseResponse(response);
+}
+
 export async function fetchManagedOpportunities() {
   const response = await fetch(`${API_ROOT}/api/opportunities/managed`, {
     credentials: 'include',

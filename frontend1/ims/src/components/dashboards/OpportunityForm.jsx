@@ -128,14 +128,14 @@ function formFromOpportunity(opportunity) {
   return values;
 }
 
-export default function OpportunityForm({ initialOpportunity = null, onSaved }) {
+export default function OpportunityForm({ initialOpportunity = null, onSaved, defaultSourceKind = '', sourceKindLocked = false }) {
   const { user } = useAuth();
   const isSupervisor = user?.role === 'SUPERVISOR';
   const isSuperAdmin = user?.role === 'ADMIN' && user?.superAdmin;
 
   const [form, setForm] = useState(() => initialOpportunity
     ? formFromOpportunity(initialOpportunity)
-    : { ...EMPTY_FORM, ...(isSuperAdmin ? { sourceKind: 'EXTERNAL_OFFER' } : {}) });
+    : { ...EMPTY_FORM, ...(isSuperAdmin ? { sourceKind: 'EXTERNAL_OFFER' } : {}), ...(!isSuperAdmin && defaultSourceKind ? { sourceKind: defaultSourceKind } : {}) });
   const [open, setOpen] = useState(() => Object.fromEntries(SECTIONS.map((s) => [s.id, true])));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -175,7 +175,7 @@ export default function OpportunityForm({ initialOpportunity = null, onSaved }) 
       const saved = initialOpportunity
         ? await updateOpportunity(initialOpportunity.id, buildPayload(form))
         : await createOpportunity(buildPayload(form));
-      if (!initialOpportunity) setForm(EMPTY_FORM);
+      if (!initialOpportunity) setForm({ ...EMPTY_FORM, ...(defaultSourceKind ? { sourceKind: defaultSourceKind } : {}) });
       setEvidenceFiles([]);
       const statusText = saved.status === 'PUBLISHED'
         ? `"${saved.title}" is published.`
@@ -272,7 +272,7 @@ export default function OpportunityForm({ initialOpportunity = null, onSaved }) 
           <input className={CONTROL_CLASS} value={form.externalOrgName} onChange={set('externalOrgName')} maxLength={200} />
         </Field>
         <Field label="Source kind">
-          <select className={CONTROL_CLASS} value={form.sourceKind} onChange={set('sourceKind')}>
+          <select className={CONTROL_CLASS} value={form.sourceKind} onChange={set('sourceKind')} disabled={sourceKindLocked}>
             <option value="">Not stated</option>
             <option value="COMPANY_DIRECT">Company direct</option>
             <option value="EXTERNAL_OFFER">External offer</option>

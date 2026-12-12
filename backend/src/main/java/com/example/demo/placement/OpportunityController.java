@@ -135,6 +135,18 @@ public class OpportunityController {
         return ResponseEntity.ok(opportunityService.listMine(actor));
     }
 
+    /** R5 university-owned adverts only; tenancy is resolved from the session. */
+    @GetMapping("/university/mine")
+    @PreAuthorize("hasAuthority('SUPERVISOR')")
+    public ResponseEntity<List<Vacancy>> universityAdverts(Principal principal) {
+        UserEntity actor = principal == null ? null
+                : userRepository.findByUsername(principal.getName()).orElse(null);
+        if (actor == null) {
+            throw new AccessDeniedException("A university advert list must come from a known session.");
+        }
+        return ResponseEntity.ok(opportunityService.listUniversityAdverts(actor));
+    }
+
     @GetMapping("/managed")
     @PreAuthorize("hasAuthority('ADMIN')")
     public ResponseEntity<List<Vacancy>> managedBySuperAdmin(Principal principal) {

@@ -6,7 +6,7 @@ For a business-level re-audit against the latest requirements—including what w
 
 ## Where work stopped
 
-The current committed checkpoint is `092e641` (`feat(opportunities): close legacy reads and add relay history`). It includes S7.3–S7.5: the admin moderation count, legacy vacancy read scoping, and removal of frontend legacy-feed callers. The working tree then adds S8.1 placement linking and S8.2 published-edit re-verification/history surfaces; those changes are uncommitted. The admin dashboard keeps the moderation request separate from general student/diary loading: a regular `ADMIN` can receive 403 from the super-admin-only inbox without losing the rest of the dashboard.
+The current committed checkpoint is `7c5c47a` (`feat(opportunities): publish centrally to university students`). It includes the previous S7/S8 work, Phase 2 advert evidence and management, and Phase 3 central publication with university-local suppression. The current working tree adds Phase 4 university-owned advert publishing and management; those changes are not yet committed. The admin dashboard keeps the moderation request separate from general student/diary loading: a regular `ADMIN` can receive 403 from the super-admin-only inbox without losing the rest of the dashboard.
 
 The first opportunity work is therefore no longer S7.3. The remaining work is summarized in the blueprint, with legacy write bypasses, automatic distribution, complete application packets, capacity closure, student referrals, and the MySQL rollout as the main gaps.
 
@@ -54,7 +54,13 @@ Central publication now creates, in one transaction, a paired offer and live uni
 
 University supervisors can see central publications in a separate list and suppress only their university's share. Suppression requires a reason, changes the share to `CLOSED`, retains the actor/time and reason alongside the original publication note, records status history, and uses the existing targeted student withdrawal notification. Other universities' shares and student feeds are unaffected. Existing legacy `OFFERED` rows still use their original accept/decline workflow; they were not rewritten.
 
-Phase 3 code and focused tests are in the current working tree. Verification covers multi-university paired publication and history, legacy offer behavior, share close/feed removal, targeted student withdrawal fan-out, and the existing 5,000-student chunking path. This is implemented on the H2 test profile; no MySQL migration or production database change was made. Phase 3 does not implement student application packets/review, automatic vacancy closure when slots fill, student referrals, or retryable notification delivery; those remain later blueprint steps.
+Phase 3 was committed as `7c5c47a`. Verification covers multi-university paired publication and history, legacy offer behavior, share close/feed removal, targeted student withdrawal fan-out, and the existing 5,000-student chunking path. This is implemented on the H2 test profile; no MySQL migration or production database change was made. Phase 3 does not implement student application packets/review, automatic vacancy closure when slots fill, student referrals, or retryable notification delivery; those remain later blueprint steps.
+
+### Phase 4 progress — in the current working tree
+
+University-sourced (R5) adverts now create their university's `SHARED` row, share history, supervisor/student notifications, and audit event in the same transaction as advert creation. A session-scoped `GET /api/opportunities/university/mine` endpoint lists only the caller's university-sourced adverts. The university dashboard's Advertise tab now includes a create form fixed to the university-sourced path, advert list/detail with evidence and history, editing, and reason-required soft suppression using the existing university-local close transition. The source kind stays fixed during edits, and all manager reads and actions derive university scope from the session.
+
+Phase 4 verification passed: the full backend suite ran 645 tests across 71 suites with 0 failures, errors, or skips. Focused verification also passed for `OpportunitySubmissionTest` (24, including immediate share creation and cross-university manager-list isolation), the migration DDL check (17), and feed/share/suppression side effects (35). The frontend production build completed with only existing lint warnings in unrelated components. Verification used the H2 test profile; no local MariaDB/MySQL migration or production database change was made. The Phase 4 code is uncommitted.
 
 ## Verification done in this continuation
 
