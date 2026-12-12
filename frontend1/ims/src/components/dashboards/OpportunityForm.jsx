@@ -180,13 +180,23 @@ export default function OpportunityForm({ initialOpportunity = null, onSaved }) 
       const statusText = saved.status === 'PUBLISHED'
         ? `"${saved.title}" is published.`
         : `"${saved.title}" was submitted for review.`;
+      let uploadError = null;
       try {
         for (const file of evidenceFiles) await uploadOpportunityAttachment(saved.id, file);
-        setNotice(evidenceFiles.length ? `${statusText} Evidence attached.` : statusText);
-        onSaved?.(saved);
-      } catch (uploadError) {
-        setNotice(statusText);
+      } catch (err) {
+        uploadError = err;
+      }
+      setNotice(uploadError ? statusText : evidenceFiles.length ? `${statusText} Evidence attached.` : statusText);
+      if (uploadError) {
         setError(`The advert was created, but evidence upload failed: ${uploadError.message || 'try again from the advert details.'}`);
+      }
+      try {
+        await onSaved?.(saved);
+      } catch (refreshError) {
+        setError((previous) => [
+          previous,
+          `The advert was saved, but the list could not refresh: ${refreshError.message || 'reload the page.'}`,
+        ].filter(Boolean).join(' '));
       }
     } catch (err) {
       setError(err.message || 'Unable to submit the opportunity.');

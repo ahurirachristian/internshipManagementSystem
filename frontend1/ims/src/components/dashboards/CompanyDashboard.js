@@ -208,6 +208,7 @@ function formatDay(value) {
 export default function CompanyDashboard() {  const { user } = useAuth();
   const { isDark } = useTheme();
   const [activeTab, setActiveTab] = useState('overview');
+  const [advertRefreshToken, setAdvertRefreshToken] = useState(0);
   const [company, setCompany] = useState(null);
   const [companyLoading, setCompanyLoading] = useState(true);
   const [interns, setInterns] = useState([]);
@@ -1073,8 +1074,8 @@ export default function CompanyDashboard() {  const { user } = useAuth();
         {/* S3.4: the R8 submission form — a company posts its own adverts here. */}
         {activeTab === 'advertise' && (
           <div className="space-y-6">
-            <OpportunityForm />
-            <CompanyOpportunityManager />
+            <OpportunityForm onSaved={() => setAdvertRefreshToken((token) => token + 1)} />
+            <CompanyOpportunityManager refreshToken={advertRefreshToken} />
           </div>
         )}
       </div>

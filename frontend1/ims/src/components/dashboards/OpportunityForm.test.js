@@ -13,13 +13,15 @@ import OpportunityForm from './OpportunityForm';
 
 jest.mock('../../services/api', () => ({
   createOpportunity: jest.fn(),
+  updateOpportunity: jest.fn(),
+  uploadOpportunityAttachment: jest.fn(),
 }));
 
 jest.mock('../../context/AuthContext', () => ({
   useAuth: jest.fn(),
 }));
 
-const { createOpportunity } = require('../../services/api');
+const { createOpportunity, uploadOpportunityAttachment } = require('../../services/api');
 const { useAuth } = require('../../context/AuthContext');
 
 function asRole(role) {
@@ -54,6 +56,41 @@ describe('OpportunityForm', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(/submitted for review/i);
     // The form empties itself, so a double submit cannot duplicate the advert.
     expect(screen.getByLabelText('Title')).toHaveValue('');
+  });
+
+  test('notifies the parent after saving so the advert list can refresh', async () => {
+    asRole('COMPANY');
+    const saved = { id: 8, title: 'Company advert', status: 'PENDING_REVIEW' };
+    const onSaved = jest.fn();
+    createOpportunity.mockResolvedValue(saved);
+    render(<OpportunityForm onSaved={onSaved} />);
+
+    fill('Title', saved.title);
+    fill('Description', 'A company role for browser test');
+    fill('Deadline', '2026-12-31');
+    submit();
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+  });
+
+  test('still notifies the parent when evidence upload fails after advert creation', async () => {
+    asRole('COMPANY');
+    const saved = { id: 9, title: 'Company advert with evidence', status: 'PENDING_REVIEW' };
+    const onSaved = jest.fn();
+    createOpportunity.mockResolvedValue(saved);
+    uploadOpportunityAttachment.mockRejectedValue(new Error('Storage unavailable.'));
+    render(<OpportunityForm onSaved={onSaved} />);
+
+    fill('Title', saved.title);
+    fill('Description', 'The advert persists even if its evidence upload fails');
+    fill('Deadline', '2026-12-31');
+    fireEvent.change(screen.getByLabelText(/Supporting evidence/), {
+      target: { files: [new File(['evidence'], 'evidence.txt', { type: 'text/plain' })] },
+    });
+    submit();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/evidence upload failed/i);
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
   });
 
   test('a full submission carries every field, numbers and booleans typed', async () => {

@@ -37,15 +37,16 @@ The legacy `/api/vacancies` POST, PUT, and DELETE routes now return HTTP 410 and
 
 ### Phase 2 progress
 
-Advert forms now upload evidence through the existing scoped attachment API. The server permits PDF, DOC, DOCX, PNG, JPG, JPEG, and TXT evidence up to 10 MB per file and checks extension/content-type consistency. External and referred source kinds require a source reference. The super-admin inbox includes external-advert create and management/detail surfaces; the company advert tab includes its own status/detail/edit list, review notes, and evidence. Material changes to a published advert continue through the existing safe re-verification behavior. Focused automated backend and frontend tests pass, and the production frontend build succeeds. The browser acceptance walkthrough has not yet been performed, so the blueprint's browser-based exit criterion remains for the user walkthrough.
+Advert forms now upload evidence through the existing scoped attachment API. The server permits PDF, DOC, DOCX, PNG, JPG, JPEG, and TXT evidence up to 10 MB per file and checks extension/content-type consistency. External and referred source kinds require a source reference. The super-admin inbox includes external-advert create and management/detail surfaces; the company advert tab includes its own status/detail/edit list, review notes, and evidence. Material changes to a published advert continue through the existing safe re-verification behavior. Focused automated checks and the isolated browser acceptance walkthrough passed; Phase 2 is complete. The live run used in-memory H2 and did not touch the separate local MySQL/MariaDB database.
 
 #### Phase 2 verification and user walkthrough
 
 - Backend focused suites passed: 42 tests across `OpportunityAttachmentScopeTest`, `OpportunityOfferTest`, and `OpportunityReverificationAndHistoryTest` (0 failures/errors/skips). Attachment tests include invalid evidence rejection and role/scope access checks.
-- Frontend focused suites passed: 2 suites / 16 tests (`OpportunityForm.test.js`, `OpportunityInbox.test.js`).
-- `npm run build` completed. It reports existing ESLint warnings in unrelated components; no Phase 2 files are listed.
-- `git diff --check` passed before commit.
-- Browser acceptance remains: sign in as a company, submit an advert with allowed evidence, verify it appears in “My adverts” with status and evidence download, edit a published advert and confirm it returns to review; then sign in as super admin, create an external advert with a source reference and evidence, verify its managed detail/list, record a moderation decision, and confirm unauthorized attachment reads/writes are refused. Do not use a real sensitive document for this check.
+- Frontend focused suites passed: 2 suites / 18 tests (`OpportunityForm.test.js`, `OpportunityInbox.test.js`), including manager refresh after an advert is saved and after an evidence-upload failure.
+- `npm run build` completed; existing ESLint warnings are in unrelated components.
+- Browser walkthrough passed on the running app: super admin created an external advert with source provenance and TXT evidence; the managed list showed its `PUBLISHED` status and evidence. A company submitted an advert with evidence; its `PENDING REVIEW` row and evidence appeared immediately in “My adverts”. Editing a seeded published company advert materially returned it to `PENDING REVIEW`.
+- Authorized company attachment metadata and download returned HTTP 200; metadata omitted the storage path and the downloaded bytes matched the uploaded file. A supervisor outside the advert audience received HTTP 404 for attachment list and upload. An unauthenticated managed-list request returned HTTP 401.
+- The walkthrough used fresh in-memory H2 on port 18082 and the frontend on port 13000, with evidence stored under `/tmp/ims-phase2-uploads`; the isolated test data disappears when the backend process stops. It did not alter MariaDB or production data.
 
 ## Verification done in this continuation
 

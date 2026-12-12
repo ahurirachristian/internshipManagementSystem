@@ -11,7 +11,7 @@ const STATUS_STYLE = {
   CLOSED: 'bg-slate-100 text-slate-700 border-slate-200',
 };
 
-export default function CompanyOpportunityManager() {
+export default function CompanyOpportunityManager({ refreshToken = 0 }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -30,7 +30,7 @@ export default function CompanyOpportunityManager() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, refreshToken]);
 
   return (
     <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-4">
