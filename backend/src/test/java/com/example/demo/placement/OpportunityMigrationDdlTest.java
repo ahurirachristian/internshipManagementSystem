@@ -46,16 +46,34 @@ import jakarta.persistence.Table;
  */
 class OpportunityMigrationDdlTest {
 
-    private static final Path DDL = Path.of("migration", "add_opportunity_propagation.sql");
+    private static final List<Path> DDL_FILES = List.of(
+            "add_opportunity_propagation.sql",
+            "add_applications.sql",
+            "link_applications_and_placements_to_adverts.sql",
+            "add_opportunity_referrals.sql",
+            "add_application_packet_workflow.sql",
+            "add_capacity_closure_history.sql",
+            "add_notification_outbox.sql")
+            .stream()
+            .map(file -> Path.of("migration", file))
+            .toList();
 
     private static String ddl;
 
     @BeforeAll
     static void loadDdl() throws Exception {
-        assertThat(Files.exists(DDL))
-                .as("migration script not found at %s (tests run from the module directory)", DDL)
-                .isTrue();
-        ddl = Files.readString(DDL);
+        for (Path file : DDL_FILES) {
+            assertThat(Files.exists(file))
+                    .as("migration script not found at %s (tests run from the module directory)", file)
+                    .isTrue();
+        }
+        ddl = String.join("\n", DDL_FILES.stream().map(file -> {
+            try {
+                return Files.readString(file);
+            } catch (Exception e) {
+                throw new IllegalStateException("Could not read migration " + file, e);
+            }
+        }).toList());
     }
 
     /** The table an entity maps to. */
@@ -267,12 +285,12 @@ class OpportunityMigrationDdlTest {
                 OpportunitySubmission.class, OpportunityStatusHistory.class,
                 OpportunityAttachment.class }) {
             String table = tableOf(entity);
-            // Columns inside a CREATE TABLE are not written as ADD COLUMN, so match the
-            // column name against that table's block.
+            // Base columns live in CREATE TABLE blocks. Later phases may add columns
+            // to that table with guarded ALTER statements, so accept those too.
             String block = tableBlock(table);
             for (Field field : persistentFields(entity)) {
                 String column = columnOf(field);
-                if (!block.contains(" " + column + " ")) {
+                if (!block.contains(" " + column + " ") && !ddlMentions(table, column)) {
                     missing.add(table + "." + column);
                 }
             }

@@ -67,7 +67,7 @@ jest.mock('../../context/ThemeContext', () => ({
 }));
 
 jest.mock('react-router-dom', () => ({
-  useSearchParams: () => [{ get: () => null }],
+  useSearchParams: () => [{ get: () => null }, jest.fn()],
 }));
 
 jest.mock('../DashboardLayout', () => ({

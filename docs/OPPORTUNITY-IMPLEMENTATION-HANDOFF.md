@@ -24,9 +24,32 @@ Step 9 verification on H2 passed 48 focused backend tests across `OpportunityFan
 
 For a business-level re-audit against the latest requirements—including what works, what only exists in the API, and the additional phases still needed—see [OPPORTUNITY-END-TO-END-BLUEPRINT.md](OPPORTUNITY-END-TO-END-BLUEPRINT.md). The earlier propagation plan describes the original accept-then-share product decision; the latest brief instead asks for student visibility on central publication with university-level suppression. Treat that policy difference as explicit, not as a completed implementation detail.
 
+## Step 10 progress — database rollout and release
+
+Step 9 is committed on `fred` as `a3fadc9` (`Complete placement handoff and notification outbox`). Step 10 has started with a read-only migration/configuration inventory. The previously documented local MariaDB service on `127.0.0.1:3307` is not running in this session, and its client returns connection refused. No migration was run against any database.
+
+The prior database was not preserved, and the tracked `backup.sql` is an incomplete legacy dump, not a verified restore source. Therefore a disposable schema or empty database cannot satisfy the required restored-copy rehearsal. Do not apply the pending migrations to a user/project database until an owner supplies a verified backup, confirms the target database engine/version, and a restore can be checked.
+
+Step 10 preparation made the capacity-history migration safe to repeat and removed database/admin password defaults from the active Spring configuration. `MYSQL_USER`, `MYSQL_PASSWORD`, and `APP_ADMIN_PASSWORD` now must come from an untracked local environment file or deployment secret store; `backend/.env.example` contains placeholders only. Any credential previously committed to source control must still be rotated because removing a current fallback does not erase Git history. The migration/entity static gate now scans the whole seven-script opportunity migration chain, including guarded `ALTER`s. The catalog count test now forces a fresh Spring context; it had observed 10 users after shared-context tests despite passing with the expected seven on a fresh context.
+
+The opportunity migration order for the rehearsal is: `add_opportunity_propagation.sql` → `add_applications.sql` → `link_applications_and_placements_to_adverts.sql` → `add_opportunity_referrals.sql` → `add_application_packet_workflow.sql` → `add_capacity_closure_history.sql` → `add_notification_outbox.sql`. This ordering is based on the scripts' documented prerequisites and table dependencies; it has not yet been executed on the selected release engine. Other repository scripts (including catalog/ETL and unrelated schema changes) require separate scope review and must not be run as part of this workflow by filename alone.
+
+### Required evidence before release
+
+1. Identify the actual deployment engine/version and obtain a dated, verified backup from its owner; confirm restore success and record table/row counts before changes.
+2. Restore into an isolated instance matching that engine/version. Capture schema and data invariants for adverts, shares, offers, applications, placements, histories, and notifications.
+3. Apply the ordered migration set above; apply it a second time to verify repeatability. Compare existing row counts and representative records, then validate columns, indexes, nullability, keys, and application startup against the migrated copy.
+4. Run the automated suite/build and a supervised browser flow on the restored copy. Verify fanout queue drain/retry and the application-to-placement/supervisor milestones.
+5. Prepare a deployment log, backup/restore verification, monitoring window, and migration-specific forward-fix/rollback instructions. Because these migrations include DDL, rollback may require restoring the pre-change backup rather than issuing inverse `ALTER` statements.
+6. After deployment is explicitly scheduled by the system owner, run post-migration invariant queries and smoke checks. Record evidence and actual target engine before marking Step 10 complete.
+
+Local verification now passes: all 663 backend tests across 74 suites; all 225 frontend tests across 35 suites; and the optimized frontend build. For a MariaDB-only SQL rehearsal, a temporary copy was made from the isolated Phase 0 database directory (33 tables, fresh local data, not a preserved project database). The seven opportunity migrations listed above ran in order twice on that copy on MariaDB 11.8.6. Post-run checks confirmed the expected nullable application/history fields, unique notification delivery key, outbox readiness index, and zero rows in the new/outbox workflow tables. The clone was shut down and removed; the original Phase 0 database remains stopped and untouched. This validates the scripts on this MariaDB fixture, not on Oracle MySQL or a restored project/production database.
+
+The restored-copy rehearsal, target-engine validation, production migration, credential rotation, and post-deployment verification remain open; Step 10 is not complete. The empty Phase 0 clone cannot substitute for the lost original database or a verified production backup.
+
 ## Where work stopped
 
-The latest committed checkpoint is `2ebcbe8` (`Enforce opportunity capacity and closure rules`), following the Step 7 checkpoint `fc13261`. Step 9 implementation and verification are complete in the current uncommitted worktree. Step 10, including restored-copy migration rehearsal, remains.
+The latest committed checkpoint is `a3fadc9` (`Complete placement handoff and notification outbox`), following Step 8 commit `2ebcbe8` and Step 7 checkpoint `fc13261`. Step 10 preparation is documented above; restored-copy rehearsal and release remain gated on a verified database backup and confirmed target engine.
 
 The remaining work is Step 10: rehearse the pending additive migrations against a verified restored database copy, validate database-engine compatibility, then prepare the release and recovery checklist.
 
