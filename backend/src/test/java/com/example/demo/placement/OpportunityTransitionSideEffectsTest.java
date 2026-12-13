@@ -167,6 +167,28 @@ class OpportunityTransitionSideEffectsTest {
     }
 
     @Test
+    void expiredDeadlineClosesOnceAndWritesAReasonedSystemHistoryEvent() {
+        long companyId = createCompany("Expiry Co " + suffix());
+        Vacancy advert = vacancy(companyId, Vacancy.Status.PUBLISHED);
+        advert.setDeadline(LocalDate.now(java.time.ZoneId.of("Africa/Kampala")).minusDays(1));
+        advert = vacancyRepository.save(advert);
+        Long id = advert.getId();
+
+        assertThat(service.expirePastDeadlines(LocalDate.now(java.time.ZoneId.of("Africa/Kampala"))))
+                .isGreaterThanOrEqualTo(1);
+        assertThat(service.expirePastDeadlines(LocalDate.now(java.time.ZoneId.of("Africa/Kampala"))))
+                .isZero();
+        assertThat(vacancyRepository.findById(id).orElseThrow().getStatus()).isEqualTo(Vacancy.Status.EXPIRED);
+        assertThat(historyRepository.findByVacancyIdOrderByChangedAtAsc(id))
+                .singleElement().satisfies(event -> {
+                    assertThat(event.getFromStatus()).isEqualTo("PUBLISHED");
+                    assertThat(event.getToStatus()).isEqualTo("EXPIRED");
+                    assertThat(event.getChangedBy()).isNull();
+                    assertThat(event.getReason()).contains("Application deadline passed");
+                });
+    }
+
+    @Test
     void rejectingAnAdvertNotifiesTheSubmitterWithTheRejectionType() {
         long companyId = createCompany("Side Reject Co " + suffix());
         UserEntity owner = companyUser(companyId);

@@ -48,6 +48,7 @@ export default function OpportunityHistory({ opportunityId }) {
                   <time className="block text-[10px] text-slate-400">
                     {row.changedAt ? new Date(row.changedAt).toLocaleString() : ''}
                   </time>
+                  {row.reason && <p className="mt-1 text-xs text-slate-500">Reason: {row.reason}</p>}
                 </li>
               ))}
             </ol>

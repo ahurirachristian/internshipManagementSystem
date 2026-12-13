@@ -73,6 +73,7 @@ public class ApplicationService {
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
     private final PlacementPipelineService placementPipelineService;
+    private final OpportunityTransitionService opportunityTransitionService;
     private final OpportunityEligibilityService eligibilityService;
     private final OpportunityShareRepository shareRepository;
     private final ApplicationDocumentRepository documentRepository;
@@ -83,6 +84,7 @@ public class ApplicationService {
             StudentRepository studentRepository, UserRepository userRepository,
             NotificationService notificationService, AuditLogService auditLogService,
             PlacementPipelineService placementPipelineService,
+            OpportunityTransitionService opportunityTransitionService,
             OpportunityEligibilityService eligibilityService,
             OpportunityShareRepository shareRepository,
             ApplicationDocumentRepository documentRepository,
@@ -95,6 +97,7 @@ public class ApplicationService {
         this.notificationService = notificationService;
         this.auditLogService = auditLogService;
         this.placementPipelineService = placementPipelineService;
+        this.opportunityTransitionService = opportunityTransitionService;
         this.eligibilityService = eligibilityService;
         this.shareRepository = shareRepository;
         this.documentRepository = documentRepository;
@@ -127,10 +130,14 @@ public class ApplicationService {
 
     public ApplicationDto apply(UserEntity actor, Long vacancyId, String note, List<String> answers,
             List<String> labels, List<MultipartFile> files) {
-        Vacancy vacancy = vacancyRepository.findById(vacancyId)
+        Vacancy vacancy = vacancyRepository.findByIdForUpdate(vacancyId)
                 .orElseThrow(() -> new NoSuchElementException("Vacancy not found."));
         if (vacancy.getStatus() == null || !vacancy.getStatus().acceptsApplications()) {
             throw new IllegalStateException("This vacancy is no longer open.");
+        }
+        if (vacancy.getDeadline() != null
+                && vacancy.getDeadline().isBefore(java.time.LocalDate.now(java.time.ZoneId.of("Africa/Kampala")))) {
+            throw new IllegalStateException("The application deadline has passed.");
         }
         Student student = studentRepository.findByUserId(actor.getId())
                 .orElseThrow(() -> new IllegalStateException("Your account has no student record."));
@@ -232,6 +239,15 @@ public class ApplicationService {
 
     public ApplicationDto transition(UserEntity actor, Long applicationId, Application.Status target, String reason) {
         Application application = requireInScope(actor, applicationId);
+        application = applicationRepository.findByIdForUpdate(applicationId)
+                .orElseThrow(() -> new NoSuchElementException("Application not found."));
+        // Every seat-affecting decision and new submission takes this same lock.
+        // The lock is acquired before recounting ACCEPTED rows, making the check
+        // and acceptance one serial operation per vacancy.
+        Vacancy lockedVacancy = target == Application.Status.ACCEPTED
+                ? vacancyRepository.findByIdForUpdate(application.getVacancyId())
+                        .orElseThrow(() -> new NoSuchElementException("Opportunity not found."))
+                : null;
         Application.Status current = application.getStatus();
         if (!ALLOWED.get(current).contains(target)) {
             // Illegal jump (including any move out of a terminal state) → 409.
@@ -256,14 +272,36 @@ public class ApplicationService {
             throw new IllegalArgumentException("The decision note must be 4,000 characters or fewer.");
         }
 
-        Vacancy vacancy = vacancyRepository.findById(application.getVacancyId()).orElse(null);
+        Vacancy vacancy = lockedVacancy != null ? lockedVacancy
+                : vacancyRepository.findById(application.getVacancyId()).orElse(null);
         Student student = studentRepository.findById(application.getStudentId()).orElse(null);
+        if (target == Application.Status.ACCEPTED && vacancy != null) {
+            if (vacancy.getStatus() != Vacancy.Status.PUBLISHED) {
+                throw new IllegalStateException("This opportunity is no longer open for acceptance.");
+            }
+            if (vacancy.getDeadline() != null && vacancy.getDeadline()
+                    .isBefore(java.time.LocalDate.now(java.time.ZoneId.of("Africa/Kampala")))) {
+                throw new IllegalStateException("The application deadline has passed.");
+            }
+            Integer capacity = vacancy.getSlots();
+            long accepted = applicationRepository.countByVacancyIdAndStatus(
+                    vacancy.getId(), Application.Status.ACCEPTED);
+            if (capacity != null && accepted >= capacity) {
+                throw new IllegalStateException("All advertised places have already been filled.");
+            }
+        }
         application.setStatus(target);
         Application saved = applicationRepository.save(application);
         recordHistory(saved, current, target, actor, reason);
 
         if (target == Application.Status.ACCEPTED && vacancy != null && student != null) {
             placementPipelineService.createFromAcceptedApplication(actor, saved, vacancy, student);
+            Integer capacity = vacancy.getSlots();
+            long accepted = applicationRepository.countByVacancyIdAndStatus(
+                    vacancy.getId(), Application.Status.ACCEPTED);
+            if (capacity != null && accepted >= capacity) {
+                opportunityTransitionService.closeAfterCapacityReached(actor, vacancy);
+            }
         }
 
         notifyApplicant(saved, target);

@@ -514,7 +514,8 @@ public class OpportunityService {
                     university == null ? null : university.getShortForm(), offer.getStatus().name(),
                     offer.getOfferedAt(), offer.getRespondedAt(), offer.getResponseNote(),
                     share == null ? "NOT_SHARED" : share.getStatus().name(),
-                    share == null ? null : share.getSharedAt(), share == null ? null : share.getClosedAt());
+                    share == null ? null : share.getSharedAt(), share == null ? null : share.getClosedAt(),
+                    advert == null ? "UNKNOWN" : advert.getStatus().name());
         }).toList();
     }
 
@@ -996,8 +997,8 @@ public class OpportunityService {
         if (request.durationWeeks() != null && request.durationWeeks() <= 0) {
             throw new IllegalArgumentException("Duration must be at least one week.");
         }
-        if (request.slots() != null && request.slots() < 0) {
-            throw new IllegalArgumentException("Slots cannot be negative.");
+        if (request.slots() != null && request.slots() <= 0) {
+            throw new IllegalArgumentException("Slots must be a positive number; use null for unlimited capacity.");
         }
         if (request.workMode() != null && !request.workMode().isBlank()) {
             try {

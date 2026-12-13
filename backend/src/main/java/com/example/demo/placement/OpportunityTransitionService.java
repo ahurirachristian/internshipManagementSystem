@@ -83,9 +83,9 @@ public class OpportunityTransitionService {
     /**
      * Advert: {@code PENDING_REVIEW} verifies to {@code PUBLISHED} or falls to
      * {@code REJECTED}; whoever put it up may pull it with {@code WITHDRAWN} while it
-     * lives; a live advert winds down to {@code CLOSED}. Terminal: {@code REJECTED},
-     * {@code WITHDRAWN}, {@code CLOSED}, {@code EXPIRED} — {@code EXPIRED} is computed
-     * from the deadline and never stored, but it still has to answer as terminal.
+     * lives; a live advert winds down to {@code CLOSED} or expires through the
+     * scheduled deadline sweep. Terminal: {@code REJECTED}, {@code WITHDRAWN},
+     * {@code CLOSED}, {@code EXPIRED}.
      */
     private static final Map<Vacancy.Status, List<Vacancy.Status>> ADVERT = new EnumMap<>(Vacancy.Status.class);
 
@@ -200,10 +200,10 @@ public class OpportunityTransitionService {
      * {@code UNVERIFIED} and can never re-enter).
      */
     public Vacancy transitionAdvert(UserEntity actor, Long vacancyId, Vacancy.Status target, String verificationNote) {
-        Vacancy advert = vacancyRepository.findById(vacancyId)
+        Vacancy advert = vacancyRepository.findByIdForUpdate(vacancyId)
                 .orElseThrow(() -> new NoSuchElementException("Opportunity not found."));
         requireAdvertScope(actor, advert);
-        requireAdvertRole(actor, advert, target);
+        requireAdvertRole(actor, advert, target, verificationNote);
 
         Vacancy.Status from = advert.getStatus();
         requireLegal(ADVERT.get(from), from, target, "advert");
@@ -230,12 +230,59 @@ public class OpportunityTransitionService {
         }
         Vacancy saved = vacancyRepository.save(advert);
 
-        record(saved.getId(), null, null, from, target, actor);
+        record(saved.getId(), null, null, from, target, actor,
+                target == Vacancy.Status.CLOSED ? verificationNote : null);
+        if (target == Vacancy.Status.CLOSED) {
+            closeLiveShares(saved, actor, verificationNote == null ? "Closed by super admin." : verificationNote);
+        }
         notifyAdvertOriginator(saved, target);
         auditLogService.log(actor.getUsername(), actor.getRole().name(), "OPPORTUNITY_STATUS",
                 "Vacancy", "Opportunity " + saved.getId() + ": " + from + " -> " + target, null);
         return saved;
     }
+
+    /**
+     * Called inside the accepted-application transaction after the accepted-row
+     * count reaches the advert's finite capacity. ApplicationService already holds
+     * the vacancy write lock, so this operation is idempotent with respect to other
+     * acceptances and explicit closes.
+     */
+    public void closeAfterCapacityReached(UserEntity actor, Vacancy advert) {
+        if (advert == null || advert.getStatus() != Vacancy.Status.PUBLISHED
+                || advert.getSlots() == null || advert.getSlots() <= 0) {
+            return;
+        }
+        advert.setStatus(Vacancy.Status.CLOSED);
+        advert.setUpdatedAt(LocalDateTime.now());
+        Vacancy saved = vacancyRepository.save(advert);
+        String reason = "Automatically closed: all " + advert.getSlots() + " advertised place(s) were accepted.";
+        record(saved.getId(), null, null, Vacancy.Status.PUBLISHED, Vacancy.Status.CLOSED, actor, reason);
+        closeLiveShares(saved, actor, reason);
+        notifyAdvertOriginator(saved, Vacancy.Status.CLOSED);
+        auditLogService.log(actor.getUsername(), actor.getRole().name(), "OPPORTUNITY_CAPACITY_FILLED",
+                "Vacancy", "Opportunity " + saved.getId() + " closed because its capacity was filled", null);
+    }
+
+    /** Idempotent daily expiry sweep; the database status prevents duplicate notices. */
+    public int expirePastDeadlines(java.time.LocalDate today) {
+        int expired = 0;
+        for (Vacancy advert : vacancyRepository.findExpiredPublishedForUpdate(Vacancy.Status.PUBLISHED, today)) {
+            if (advert.getStatus() != Vacancy.Status.PUBLISHED) continue;
+            Vacancy.Status from = advert.getStatus();
+            advert.setStatus(Vacancy.Status.EXPIRED);
+            advert.setUpdatedAt(LocalDateTime.now());
+            Vacancy saved = vacancyRepository.save(advert);
+            String reason = "Application deadline passed on " + advert.getDeadline() + ".";
+            record(saved.getId(), null, null, from, Vacancy.Status.EXPIRED, null, reason);
+            closeLiveShares(saved, null, reason);
+            notifyAdvertOriginator(saved, Vacancy.Status.EXPIRED);
+            auditLogService.log("system", "ADMIN", "OPPORTUNITY_EXPIRED", "Vacancy",
+                    "Opportunity " + saved.getId() + " expired after its application deadline", null);
+            expired++;
+        }
+        return expired;
+    }
+
 
     /** D7: the verdict is binary and its reason is part of the verdict. */
     private void requireVerificationNote(String note) {
@@ -293,8 +340,19 @@ public class OpportunityTransitionService {
      * originator pulling their own advert back, which scope has already proven. Any
      * other target falls through to the legality check, which answers 409.
      */
-    private void requireAdvertRole(UserEntity actor, Vacancy advert, Vacancy.Status target) {
+    private void requireAdvertRole(UserEntity actor, Vacancy advert, Vacancy.Status target, String reason) {
         if (isSuperAdmin(actor)) {
+            return;
+        }
+        if (target == Vacancy.Status.CLOSED && "COMPANY".equals(actor.getRole().name())
+                && advert.getOrigin() == Vacancy.Origin.COMPANY
+                && actor.getCompanyId() != null && actor.getCompanyId().equals(advert.getCompanyId())) {
+            if (reason == null || reason.isBlank()) {
+                throw new IllegalArgumentException("A reason is required when reporting an advert filled or closed.");
+            }
+            if (reason.length() > 500) {
+                throw new IllegalArgumentException("A closure reason may not exceed 500 characters.");
+            }
             return;
         }
         if (target == Vacancy.Status.PUBLISHED
@@ -977,6 +1035,21 @@ public class OpportunityTransitionService {
                 "/student/dashboard");
     }
 
+    /** Close every active student distribution when the advert itself is closed. */
+    private void closeLiveShares(Vacancy advert, UserEntity actor, String reason) {
+        for (OpportunityShare share : shareRepository.findByVacancyId(advert.getId())) {
+            if (share.getStatus() != OpportunityShare.Status.SHARED) continue;
+            share.setStatus(OpportunityShare.Status.CLOSED);
+            share.setClosedBy(actor == null ? null : actor.getId());
+            share.setClosedAt(LocalDateTime.now());
+            OpportunityShare closed = shareRepository.save(share);
+            record(advert.getId(), closed.getUniversityId(), OpportunityStatusHistory.RELAY_SHARE,
+                    OpportunityShare.Status.SHARED, OpportunityShare.Status.CLOSED, actor, reason);
+            notifySharingUniversitySupervisors(closed, OpportunityShare.Status.CLOSED);
+            notifyStudentsAboutClose(closed);
+        }
+    }
+
     /** The counterpart of §9's {@code OPPORTUNITY_SUBMISSION}: the submitter learns their own verdict. */
     private void notifySubmitterAboutReview(OpportunitySubmission submission, OpportunitySubmission.Status target) {
         List<Long> recipients = submission.getSubmittedBy() == null
@@ -1005,13 +1078,19 @@ public class OpportunityTransitionService {
      */
     private void record(Long vacancyId, Long universityId, String relayType,
             Enum<?> from, Enum<?> to, UserEntity actor) {
+        record(vacancyId, universityId, relayType, from, to, actor, null);
+    }
+
+    private void record(Long vacancyId, Long universityId, String relayType,
+            Enum<?> from, Enum<?> to, UserEntity actor, String reason) {
         OpportunityStatusHistory row = new OpportunityStatusHistory();
         row.setVacancyId(vacancyId);
         row.setUniversityId(universityId);
         row.setRelayType(relayType);
         row.setFromStatus(from != null ? from.name() : null);
         row.setToStatus(to.name());
-        row.setChangedBy(actor.getId());
+        row.setChangedBy(actor == null ? null : actor.getId());
+        row.setReason(reason == null || reason.isBlank() ? null : reason.trim());
         historyRepository.save(row);
     }
 }

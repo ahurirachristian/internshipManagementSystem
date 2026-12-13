@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { fetchOpportunityDistribution } from '../../services/api';
+import { fetchOpportunityDistribution, transitionOpportunity } from '../../services/api';
+import OpportunityHistory from './OpportunityHistory';
 
 const readable = (value) => (value || 'UNKNOWN').replaceAll('_', ' ').toLowerCase();
 
@@ -7,6 +8,27 @@ export default function OpportunityDistribution() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [closingId, setClosingId] = useState(null);
+  const [closureReason, setClosureReason] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function closeGlobally(opportunityId) {
+    if (!closureReason.trim()) return;
+    setSaving(true);
+    setError('');
+    try {
+      await transitionOpportunity(opportunityId, 'CLOSED', closureReason.trim());
+      setRows((current) => current.map((row) => row.opportunityId === opportunityId
+        ? { ...row, opportunityStatus: 'CLOSED', studentFeedStatus: 'CLOSED' }
+        : row));
+      setClosingId(null);
+      setClosureReason('');
+    } catch (err) {
+      setError(err.message || 'The opportunity could not be closed.');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -45,7 +67,14 @@ export default function OpportunityDistribution() {
                   <td className="px-4 py-3 align-top">
                     <p className="font-semibold text-slate-900 dark:text-slate-100">{row.title}</p>
                     {row.externalOrgName && <p className="mt-1 text-xs text-slate-500">{row.externalOrgName}</p>}
-                    <p className="mt-1 text-xs text-slate-400">Opportunity #{row.opportunityId}</p>
+                    <p className="mt-1 text-xs text-slate-400">Opportunity #{row.opportunityId} · {readable(row.opportunityStatus)}</p>
+                    {row.opportunityStatus === 'PUBLISHED' && (closingId === row.opportunityId
+                      ? <form className="mt-2 grid gap-2" onSubmit={(event) => { event.preventDefault(); closeGlobally(row.opportunityId); }}>
+                        <label className="text-xs font-medium">Global close reason<textarea required maxLength={500} value={closureReason} onChange={(event) => setClosureReason(event.target.value)} className="mt-1 block w-full rounded border p-2" /></label>
+                        <div className="flex gap-2"><button disabled={saving} className="rounded bg-rose-700 px-2 py-1 text-xs font-semibold text-white">{saving ? 'Closing…' : 'Confirm global close'}</button><button type="button" onClick={() => setClosingId(null)} className="rounded border px-2 py-1 text-xs">Cancel</button></div>
+                      </form>
+                      : <button type="button" onClick={() => { setClosingId(row.opportunityId); setClosureReason(''); }} className="mt-2 block text-xs font-semibold text-rose-700 hover:underline">Close for all universities</button>)}
+                    <OpportunityHistory opportunityId={row.opportunityId} />
                   </td>
                   <td className="px-4 py-3 align-top text-slate-700 dark:text-slate-300">
                     {row.universityName}{row.universityShortForm ? ` (${row.universityShortForm})` : ''}

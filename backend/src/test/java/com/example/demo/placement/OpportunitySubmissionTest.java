@@ -371,6 +371,7 @@ class OpportunitySubmissionTest {
                 400);
         postExpecting(actor, body("\"durationWeeks\":0"), 400);
         postExpecting(actor, body("\"slots\":-1"), 400);
+        postExpecting(actor, body("\"slots\":0"), 400);
         postExpecting(actor, body("\"workMode\":\"BY_CARRIER_PIGEON\""),
                 400);
         postExpecting(companyUser(), body("\"sourceKind\":\"LEGENDARY\""),

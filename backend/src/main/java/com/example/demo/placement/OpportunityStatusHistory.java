@@ -71,8 +71,12 @@ public class OpportunityStatusHistory {
     @Column(name = "changed_at", nullable = false)
     private LocalDateTime changedAt = LocalDateTime.now();
 
-    @Column(name = "changed_by", nullable = false)
+    @Column(name = "changed_by")
     private Long changedBy;
+
+    /** Human or system explanation for closure/expiry transitions. */
+    @Column(name = "reason", length = 500)
+    private String reason;
 
     public Long getId() {
         return id;
@@ -137,4 +141,7 @@ public class OpportunityStatusHistory {
     public void setChangedBy(Long changedBy) {
         this.changedBy = changedBy;
     }
+
+    public String getReason() { return reason; }
+    public void setReason(String reason) { this.reason = reason; }
 }

@@ -93,6 +93,9 @@ class ApplicationLifecycleTest {
     private ApplicationDocumentRepository applicationDocumentRepository;
 
     @Autowired
+    private OpportunityStatusHistoryRepository opportunityHistoryRepository;
+
+    @Autowired
     private FileStorageService fileStorageService;
 
     private String suffix() {
@@ -365,6 +368,51 @@ class ApplicationLifecycleTest {
 
         assertThat(applicationRepository.findById(shortlisted).orElseThrow().getStatus())
                 .isEqualTo(Application.Status.SHORTLISTED);
+    }
+
+    @Test
+    void acceptingTheLastAdvertisedPlaceClosesTheAdvertAndRejectsFurtherAcceptances() throws Exception {
+        Long companyId = createCompany("Capacity Co " + suffix());
+        Vacancy vacancy = openVacancy(companyId, "One-seat placement");
+        vacancy.setSlots(1);
+        vacancy = vacancyRepository.save(vacancy);
+        Long first = row(vacancy, createStudent(), Application.Status.SHORTLISTED).getId();
+        Long second = row(vacancy, createStudent(), Application.Status.SHORTLISTED).getId();
+        RequestPostProcessor company = asCompany(companyId);
+
+        transition(company, first, "ACCEPTED");
+        assertThat(vacancyRepository.findById(vacancy.getId()).orElseThrow().getStatus())
+                .isEqualTo(Vacancy.Status.CLOSED);
+        assertThat(applicationRepository.countByVacancyIdAndStatus(vacancy.getId(), Application.Status.ACCEPTED))
+                .isEqualTo(1);
+        assertThat(placementRepository.findByVacancyIdAndStudentId(vacancy.getId(),
+                applicationRepository.findById(first).orElseThrow().getStudentId())).isPresent();
+        assertThat(shareRepository.findByVacancyId(vacancy.getId()))
+                .allMatch(share -> share.getStatus() == OpportunityShare.Status.CLOSED);
+        assertThat(opportunityHistoryRepository.findByVacancyIdOrderByChangedAtAsc(vacancy.getId()))
+                .anyMatch(event -> "CLOSED".equals(event.getToStatus()) && event.getReason() != null
+                        && event.getReason().contains("all 1 advertised place"));
+
+        transitionRaw(company, second, "ACCEPTED").andExpect(status().isConflict());
+        assertThat(applicationRepository.findById(second).orElseThrow().getStatus())
+                .isEqualTo(Application.Status.SHORTLISTED);
+    }
+
+    @Test
+    void owningCompanyCanReportAnExternalFillWithARequiredHistoryReason() throws Exception {
+        Long companyId = createCompany("External Fill Co " + suffix());
+        Vacancy vacancy = openVacancy(companyId, "Externally filled role");
+        RequestPostProcessor company = asCompany(companyId);
+
+        mockMvc.perform(post("/api/opportunities/" + vacancy.getId() + "/transition")
+                        .with(company).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CLOSED\",\"closureReason\":\"All places filled outside the platform.\"}"))
+                .andExpect(status().isOk());
+        assertThat(vacancyRepository.findById(vacancy.getId()).orElseThrow().getStatus())
+                .isEqualTo(Vacancy.Status.CLOSED);
+        assertThat(opportunityHistoryRepository.findByVacancyIdOrderByChangedAtAsc(vacancy.getId()))
+                .anyMatch(event -> "CLOSED".equals(event.getToStatus())
+                        && "All places filled outside the platform.".equals(event.getReason()));
     }
 
     @Test

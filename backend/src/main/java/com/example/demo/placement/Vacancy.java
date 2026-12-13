@@ -287,10 +287,9 @@ public class Vacancy {
      * The advert lifecycle.
      *
      * <pre>
-     * PENDING_REVIEW --verify--&gt; PUBLISHED --&gt; CLOSED
-     *       |  ^                   |  ^            |
-     *       |  | re-submit         |  |            +-- EXPIRED (deadline passed, computed)
-     *       +--+ REJECTED --------+  +-- WITHDRAWN (originator pulls it)
+     * PENDING_REVIEW --verify--&gt; PUBLISHED --&gt; CLOSED (admin/company/capacity)
+     *       |                         |  \--&gt; EXPIRED (deadline sweep)
+     *       +--&gt; REJECTED             +--&gt; WITHDRAWN (originator pulls it)
      * </pre>
      *
      * <p><b>{@code "OPEN"} is still accepted as an alias of {@link #PUBLISHED}.</b>
@@ -327,7 +326,7 @@ public class Vacancy {
         WITHDRAWN,
         /** Wound down deliberately. Terminal. */
         CLOSED,
-        /** Deadline passed. Computed from the deadline, never stored. Terminal. */
+        /** Deadline passed. Stored by the Kampala-time expiry sweep. Terminal. */
         EXPIRED;
 
         /** The pre-enum spelling of {@link #PUBLISHED}, still accepted on the wire. */

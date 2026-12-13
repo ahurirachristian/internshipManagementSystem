@@ -1,9 +1,25 @@
 package com.example.demo.placement;
 
 import java.util.List;
+import java.util.Optional;
+import java.time.LocalDate;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface VacancyRepository extends JpaRepository<Vacancy, Long> {
+    /** Serialize application submission, acceptance and closure on the advert row. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select v from Vacancy v where v.id = :id")
+    Optional<Vacancy> findByIdForUpdate(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select v from Vacancy v where v.status = :status and v.deadline < :today")
+    List<Vacancy> findExpiredPublishedForUpdate(@Param("status") Vacancy.Status status,
+            @Param("today") LocalDate today);
+
     List<Vacancy> findByCompanyId(Long companyId);
 
     /**

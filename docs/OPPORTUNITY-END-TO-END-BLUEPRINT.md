@@ -276,6 +276,8 @@ The previous local database is unrecoverable because its OS data was not preserv
 
 **Complete when:** concurrent acceptance never exceeds capacity; full/expired/closed adverts immediately reject new applications; only authorized actors can close within their scope; history explains closure; existing applications and placements remain intact.
 
+**Implementation status (2026-12-13):** `NULL` means unlimited capacity; a positive `slots` value caps accepted applications; zero and negative values are rejected. Student submissions and acceptance decisions serialize on the vacancy row. Acceptance refuses a full or expired advert, creates its linked placement, and closes the advert in the same transaction when the final seat is accepted. The owning company can report an external fill/closure with a required reason; super-admin global close is available in the distribution dashboard. Closing an advert closes each live university share, writes reasoned advert/share history, and notifies participating universities and their targeted students through the existing fan-out. A Kampala-time daily job changes past-deadline published adverts to `EXPIRED` once and closes their active shares; feed, detail, attachment, apply, and acceptance eligibility use the same inclusive Kampala calendar-day deadline. Existing applications and placements are retained. H2 integration tests cover one-seat closure, rejection of further acceptance, a concurrent two-reviewer final-seat race, company external-fill authorization/reason, zero-slot validation, and repeat-safe deadline expiry. The migration is `backend/migration/add_capacity_closure_history.sql`; it has not been applied to the project database and belongs in the Step 10 restored-copy rehearsal. Production-MySQL concurrency rehearsal and durable notification retries/reconciliation remain open for Steps 9–10; the current fan-out has a 10,000-recipient cap.
+
 #### Step 9 — Complete placement handoff and reliable notifications
 
 **Purpose:** carry accepted applications into supervised placements and ensure important notices are delivered or visibly retried.
@@ -320,7 +322,7 @@ The phases in the table below are the compact tracking view of these same ten st
 
 ## 7. Immediate next actions
 
-1. Continue with Step 8: enforce capacity, deadlines, and closure; Step 7 implementation and local acceptance are complete.
+1. Continue with Step 9: complete placement handoff milestones and durable, retryable notification delivery.
 2. Keep the Step 6 populated-browser acceptance pass on the acceptance checklist: student/university detail, authorized advert-file download, and an ineligible student.
 3. In Step 10, rehearse `backend/migration/add_application_packet_workflow.sql` and the other pending migrations against a restored current-project MySQL copy before any project database is changed. The disposable MariaDB fixture test and H2 tests do not prove Oracle MySQL compatibility.
 

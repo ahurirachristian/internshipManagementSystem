@@ -1,6 +1,14 @@
 # Opportunity Propagation — Verified Handoff
 
-Checked on 2026-12-12 on branch `fred`.
+Checked on 2026-12-13 on branch `fred`.
+
+## Phase 8 progress — capacity, deadlines, and closure
+
+The `slots` contract is enforced: `NULL` is unlimited, positive values cap accepted applications, and zero/negative values are rejected. Application submission and acceptance acquire a pessimistic vacancy-row lock. Acceptance recounts accepted applications while holding that lock, refuses an already full/closed/expired advert, creates the linked placement, and closes the advert when the last seat is accepted. Existing application and placement records remain intact.
+
+The owning company may close its own published advert with a required reason, including reporting that places were filled outside this system. Super-admin global close remains supported. Closing an advert writes the reason to its history, soft-closes live university shares, and sends share withdrawal notices. A scheduled sweep at 00:05 Africa/Kampala marks published adverts with a deadline before the current Kampala date as `EXPIRED`; it records a system-attributed reasoned history event and closes active shares. Persisted lifecycle state makes subsequent sweeps skip already expired rows. Feed/detail/attachment eligibility and application submission use the same inclusive Kampala-date deadline; zero-capacity adverts are not eligible. Migration `backend/migration/add_capacity_closure_history.sql` adds the opportunity-history reason and permits system history without inventing a user id.
+
+Verification passed on H2: six focused backend suites, 130 tests, plus a separate two-thread last-seat race test (1 test); three focused frontend suites, 5 tests; and the frontend production build. The application/fill/expiry integration cases and concurrent acceptance test passed. Build warnings are pre-existing in unrelated components. The migration remains unapplied to the project database and must be rehearsed on a restored copy in Step 10. Production-MySQL concurrency rehearsal and durable notification retry/reconciliation remain open for Steps 9–10; notices still use the existing in-app fan-out mechanism with its 10,000-recipient cap.
 
 For a business-level re-audit against the latest requirements—including what works, what only exists in the API, and the additional phases still needed—see [OPPORTUNITY-END-TO-END-BLUEPRINT.md](OPPORTUNITY-END-TO-END-BLUEPRINT.md). The earlier propagation plan describes the original accept-then-share product decision; the latest brief instead asks for student visibility on central publication with university-level suppression. Treat that policy difference as explicit, not as a completed implementation detail.
 
@@ -129,4 +137,4 @@ The startup stall investigation has not been completed. Prior local observations
 
 ## Local state to preserve
 
-Phase 5 is committed as `1a5d959`. Phase 6 implementation and handoff updates are uncommitted. The unrelated untracked `docs/BRANCH_ANALYSIS_PLAN.md` predates this work and remains untouched. The active checkout is `fred`.
+Step 7 is committed as `fc13261`. Step 8 implementation and documentation are uncommitted. The unrelated untracked `docs/BRANCH_ANALYSIS_PLAN.md` predates this work and remains untouched. The active checkout is `fred`.

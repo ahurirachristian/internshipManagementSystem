@@ -1,6 +1,7 @@
 package com.example.demo.placement;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -14,16 +15,26 @@ import com.example.demo.student.Student;
 /** One fail-closed policy for student feed/detail access and application submission. */
 @Service
 public class OpportunityEligibilityService {
+    private static final ZoneId OPPORTUNITY_ZONE = ZoneId.of("Africa/Kampala");
 
     private final ProgrammeRepository programmeRepository;
+    private final ApplicationRepository applicationRepository;
 
-    public OpportunityEligibilityService(ProgrammeRepository programmeRepository) {
+    public OpportunityEligibilityService(ProgrammeRepository programmeRepository,
+            ApplicationRepository applicationRepository) {
         this.programmeRepository = programmeRepository;
+        this.applicationRepository = applicationRepository;
     }
 
     public boolean isEligible(Vacancy advert, OpportunityShare share, Student student) {
-        if (advert == null || student == null || advert.getDeadline() != null
-                && advert.getDeadline().isBefore(LocalDate.now())) {
+        if (advert == null || student == null
+                || (advert.getDeadline() != null
+                        && advert.getDeadline().isBefore(LocalDate.now(OPPORTUNITY_ZONE)))
+                || (advert.getSlots() != null && advert.getSlots() <= 0)) {
+            return false;
+        }
+        if (advert.getSlots() != null && applicationRepository.countByVacancyIdAndStatus(
+                advert.getId(), Application.Status.ACCEPTED) >= advert.getSlots()) {
             return false;
         }
         return share != null && share.getStatus() == OpportunityShare.Status.SHARED

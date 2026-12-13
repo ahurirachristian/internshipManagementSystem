@@ -641,7 +641,7 @@ export async function transitionOpportunity(id, status, verificationNote) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ status, verificationNote }),
+    body: JSON.stringify({ status, verificationNote, closureReason: status === 'CLOSED' ? verificationNote : undefined }),
   });
   return parseResponse(response);
 }

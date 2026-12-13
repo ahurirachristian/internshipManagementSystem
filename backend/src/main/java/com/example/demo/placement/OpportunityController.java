@@ -218,9 +218,10 @@ public class OpportunityController {
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", "Unknown status: " + target));
         }
-        String note = body.get("verificationNote") != null
-                ? body.get("verificationNote")
-                : body.get("verification_note");
+        String note = status == Vacancy.Status.CLOSED && body.get("closureReason") != null
+                ? body.get("closureReason")
+                : body.get("verificationNote") != null ? body.get("verificationNote")
+                        : body.get("verification_note");
         return ResponseEntity.ok(opportunityTransitionService.transitionAdvert(actor, id, status, note));
     }
 

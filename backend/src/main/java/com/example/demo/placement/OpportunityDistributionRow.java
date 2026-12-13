@@ -17,5 +17,6 @@ public record OpportunityDistributionRow(
         String universityResponseNote,
         String studentFeedStatus,
         LocalDateTime studentFeedPublishedAt,
-        LocalDateTime studentFeedClosedAt) {
+        LocalDateTime studentFeedClosedAt,
+        String opportunityStatus) {
 }
