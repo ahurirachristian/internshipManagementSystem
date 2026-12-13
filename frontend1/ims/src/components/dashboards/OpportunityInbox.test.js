@@ -9,7 +9,12 @@
  * rejection still retires the row outright.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import OpportunityInbox from './OpportunityInbox';
+
+function renderInbox() {
+  return render(<MemoryRouter><OpportunityInbox /></MemoryRouter>);
+}
 
 jest.mock('../../services/api', () => ({
   fetchOpportunityInbox: jest.fn(),
@@ -79,7 +84,7 @@ describe('OpportunityInbox', () => {
   });
   test('lists every advert awaiting a verdict', async () => {
     fetchOpportunityInbox.mockResolvedValue(TWO_AWAITING);
-    render(<OpportunityInbox />);
+    renderInbox();
 
     expect(await screen.findByText('Data intern')).toBeInTheDocument();
     expect(screen.getByText('Lab assistant')).toBeInTheDocument();
@@ -94,7 +99,7 @@ describe('OpportunityInbox', () => {
     fetchOpportunityInbox.mockResolvedValue(TWO_AWAITING);
     fetchUniversities.mockResolvedValue(THREE_UNIVERSITIES);
     transitionOpportunity.mockResolvedValue({ id: 1, status: 'PUBLISHED' });
-    render(<OpportunityInbox />);
+    renderInbox();
 
     await verifyIntoOfferPanel();
 
@@ -116,7 +121,7 @@ describe('OpportunityInbox', () => {
   test('reject walks the same form to the REJECTED target and retires the row', async () => {
     fetchOpportunityInbox.mockResolvedValue(TWO_AWAITING);
     transitionOpportunity.mockResolvedValue({ id: 2, status: 'REJECTED' });
-    render(<OpportunityInbox />);
+    renderInbox();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Reject Lab assistant' }));
     fireEvent.change(noteField(), { target: { value: 'No evidence behind this offer' } });
@@ -137,7 +142,7 @@ describe('OpportunityInbox', () => {
 
   test('a blank note cannot be sent', async () => {
     fetchOpportunityInbox.mockResolvedValue(TWO_AWAITING);
-    render(<OpportunityInbox />);
+    renderInbox();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Verify Data intern' }));
     const confirm = screen.getByRole('button', { name: 'Record decision' });
@@ -157,7 +162,7 @@ describe('OpportunityInbox', () => {
     transitionOpportunity.mockRejectedValue(
       new Error('A verification note is required — record why the advert was approved or rejected.'),
     );
-    render(<OpportunityInbox />);
+    renderInbox();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Reject Data intern' }));
     fireEvent.change(noteField(), { target: { value: 'Looks good' } });
@@ -179,7 +184,7 @@ describe('OpportunityInbox', () => {
     fetchUniversities.mockResolvedValue(THREE_UNIVERSITIES);
     transitionOpportunity.mockResolvedValue({ id: 1, status: 'PUBLISHED' });
     offerToUniversities.mockResolvedValue([{ id: 90 }, { id: 91 }]);
-    render(<OpportunityInbox />);
+    renderInbox();
 
     await verifyIntoOfferPanel();
     fireEvent.click(screen.getByRole('checkbox', { name: /Makerere University/ }));
@@ -204,7 +209,7 @@ describe('OpportunityInbox', () => {
     fetchOpportunityInbox.mockResolvedValue(TWO_AWAITING);
     fetchUniversities.mockResolvedValue(THREE_UNIVERSITIES);
     transitionOpportunity.mockResolvedValue({ id: 1, status: 'PUBLISHED' });
-    render(<OpportunityInbox />);
+    renderInbox();
 
     await verifyIntoOfferPanel();
     const send = screen.getByRole('button', { name: 'Publish now' });
@@ -224,7 +229,7 @@ describe('OpportunityInbox', () => {
     offerToUniversities.mockRejectedValue(
       new Error('This opportunity has already been offered to university 11.'),
     );
-    render(<OpportunityInbox />);
+    renderInbox();
 
     await verifyIntoOfferPanel();
     fireEvent.click(screen.getByRole('checkbox', { name: /Makerere University/ }));
@@ -244,7 +249,7 @@ describe('OpportunityInbox', () => {
     fetchOpportunityInbox.mockResolvedValue(TWO_AWAITING);
     fetchUniversities.mockResolvedValue(THREE_UNIVERSITIES);
     transitionOpportunity.mockResolvedValue({ id: 1, status: 'PUBLISHED' });
-    render(<OpportunityInbox />);
+    renderInbox();
 
     await verifyIntoOfferPanel();
     fireEvent.click(screen.getByRole('button', { name: 'Decide later' }));
@@ -257,7 +262,7 @@ describe('OpportunityInbox', () => {
 
   test('an empty inbox explains itself instead of showing a bare table', async () => {
     fetchOpportunityInbox.mockResolvedValue([]);
-    render(<OpportunityInbox />);
+    renderInbox();
 
     expect(
       await screen.findByText('No opportunities are waiting for review'),
@@ -267,7 +272,7 @@ describe('OpportunityInbox', () => {
 
   test('a failed load surfaces verbatim', async () => {
     fetchOpportunityInbox.mockRejectedValue(new Error('Access denied'));
-    render(<OpportunityInbox />);
+    renderInbox();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Access denied');
   });

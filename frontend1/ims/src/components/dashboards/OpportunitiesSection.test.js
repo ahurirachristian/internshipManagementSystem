@@ -10,6 +10,7 @@ import OpportunitiesSection from './OpportunitiesSection';
 
 jest.mock('../../services/api', () => ({
   fetchOpportunityFeed: jest.fn(),
+  fetchOpportunityDetail: jest.fn(),
   fetchApplications: jest.fn(),
   applyToVacancy: jest.fn(),
   fetchMyOpportunityReferrals: jest.fn(),
@@ -18,6 +19,7 @@ jest.mock('../../services/api', () => ({
 
 const {
   fetchOpportunityFeed,
+  fetchOpportunityDetail,
   fetchApplications,
   applyToVacancy,
   fetchMyOpportunityReferrals,
@@ -100,6 +102,23 @@ describe('OpportunitiesSection', () => {
 
     expect(await screen.findByText('Frontend intern')).toBeInTheDocument();
     expect(screen.getByText('0 applicants')).toBeInTheDocument();
+  });
+
+  test('student can open safe full advert details', async () => {
+    fetchOpportunityFeed.mockResolvedValue([FEED[0]]);
+    fetchOpportunityDetail.mockResolvedValue({
+      id: 4, title: 'Frontend intern', responsibilities: 'Build features.',
+      durationWeeks: 12, safetyOrientationRequired: true,
+      contactEmail: 'jobs@example.test', attachments: [],
+    });
+    render(<OpportunitiesSection />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Full details' }));
+    expect(await screen.findByText('Build features.')).toBeInTheDocument();
+    expect(screen.getByText('12 weeks')).toBeInTheDocument();
+    expect(screen.getByText('Site safety orientation is required.')).toBeInTheDocument();
+    expect(screen.getByText(/jobs@example.test/)).toBeInTheDocument();
+    expect(fetchOpportunityDetail).toHaveBeenCalledWith(4);
   });
 
   test('my applications render the server-side state verbatim', async () => {

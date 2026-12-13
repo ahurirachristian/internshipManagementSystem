@@ -28,6 +28,7 @@ import DashboardLayout from '../DashboardLayout';
 import { AlertCircle, FileText, X } from 'lucide-react';
 import { CONTROL_CLASS } from '../ui/formControls';
 import OpportunityHistory from './OpportunityHistory';
+import OpportunityDetailPanel from '../ui/OpportunityDetailPanel';
 import {
   fetchOfferInbox,
   fetchSubmissionQueue,
@@ -38,6 +39,7 @@ import {
   shareOpportunity,
   closeOpportunityShare,
   fetchSharedOpportunities,
+  fetchOpportunityDetail,
 } from '../../services/api';
 
 const STATUS_STYLES = {
@@ -96,6 +98,7 @@ export default function OfferInbox() {
   const [departmentIds, setDepartmentIds] = useState('');
   const [yearsOfStudy, setYearsOfStudy] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [details, setDetails] = useState({});
 
   useEffect(() => {
     let cancelled = false;
@@ -123,6 +126,19 @@ export default function OfferInbox() {
       cancelled = true;
     };
   }, []);
+
+  async function toggleAdvertDetail(vacancyId) {
+    if (details[vacancyId]) {
+      setDetails((current) => ({ ...current, [vacancyId]: null }));
+      return;
+    }
+    try {
+      const detail = await fetchOpportunityDetail(vacancyId);
+      setDetails((current) => ({ ...current, [vacancyId]: detail }));
+    } catch (cause) {
+      setError(cause.message || 'Unable to load advert details.');
+    }
+  }
 
   async function updateApplication(application, status) {
     setSubmitting(true);
@@ -543,6 +559,7 @@ export default function OfferInbox() {
                         {offer.note ? ` · ${offer.note}` : ''}
                         {offer.responseNote ? ` · Your note: ${offer.responseNote}` : ''}
                       </p>
+                      <button type="button" onClick={() => toggleAdvertDetail(offer.vacancyId)} className="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold">{details[offer.vacancyId] ? 'Hide details' : 'Full advert details'}</button>
                     </div>
 
                     {!formOpen && !shareOpen && (
@@ -580,6 +597,8 @@ export default function OfferInbox() {
                       </div>
                     )}
                   </div>
+
+                  {details[offer.vacancyId] && <OpportunityDetailPanel detail={details[offer.vacancyId]} />}
 
                   {formOpen && (
                     <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
@@ -712,6 +731,7 @@ export default function OfferInbox() {
                           {row.note ? ` · ${row.note}` : ''}
                           {row.reviewNote ? ` · Review note: ${row.reviewNote}` : ''}
                         </p>
+                        <button type="button" onClick={() => toggleAdvertDetail(row.vacancyId)} className="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold">{details[row.vacancyId] ? 'Hide details' : 'Full advert details'}</button>
                       </div>
 
                       {!formOpen && !shareOpen && (
@@ -791,9 +811,11 @@ export default function OfferInbox() {
                           >
                             Cancel
                           </button>
-                        </div>
                       </div>
+                    </div>
                     )}
+
+                    {details[row.vacancyId] && <OpportunityDetailPanel detail={details[row.vacancyId]} />}
 
                   {shareOpen && shareForm}
                   <OpportunityHistory opportunityId={row.vacancyId} />

@@ -10,6 +10,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface OpportunityOfferRepository extends JpaRepository<OpportunityOffer, Long> {
 
+    List<OpportunityOffer> findAllByOrderByOfferedAtDesc();
+
     /** The university's own offers. Every caller forces universityId from the session. */
     List<OpportunityOffer> findByUniversityIdOrderByOfferedAtDesc(Long universityId);
 

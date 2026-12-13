@@ -2,6 +2,7 @@ package com.example.demo.placement;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -31,6 +32,8 @@ public interface OpportunityShareRepository extends JpaRepository<OpportunitySha
 
     /** Backs S6.1: a share may only be created from an offer that was accepted. */
     List<OpportunityShare> findByOfferId(Long offerId);
+
+    List<OpportunityShare> findByOfferIdIn(Collection<Long> offerIds);
 
     /**
      * L18, as on the offer and the {@code RoleRequest} rows: closing and sharing

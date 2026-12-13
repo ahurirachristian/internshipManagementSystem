@@ -578,6 +578,13 @@ export async function fetchManagedOpportunities() {
   return parseResponse(response);
 }
 
+export async function fetchOpportunityDistribution() {
+  const response = await fetch(`${API_ROOT}/api/opportunities/distribution`, {
+    credentials: 'include',
+  });
+  return parseResponse(response);
+}
+
 export async function uploadOpportunityAttachment(id, file) {
   const body = new FormData();
   body.append('file', file);
@@ -736,6 +743,11 @@ export async function fetchOpportunityFeed() {
   const response = await fetch(`${API_ROOT}/api/opportunities`, {
     credentials: 'include',
   });
+  return parseResponse(response);
+}
+
+export async function fetchOpportunityDetail(id) {
+  const response = await fetch(`${API_ROOT}/api/opportunities/${id}`, { credentials: 'include' });
   return parseResponse(response);
 }
 

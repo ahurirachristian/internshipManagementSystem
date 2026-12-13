@@ -23,6 +23,8 @@ jest.mock('../../services/api', () => ({
   transitionApplication: jest.fn(),
   respondToSubmission: jest.fn(),
   shareOpportunity: jest.fn(),
+  fetchOpportunityDetail: jest.fn(),
+  API_ROOT: 'http://localhost:8082',
 }));
 
 jest.mock('../layout/Sidebar', () => ({ Sidebar: () => null }));
@@ -43,6 +45,7 @@ const {
   transitionApplication,
   respondToSubmission,
   shareOpportunity,
+  fetchOpportunityDetail,
 } = require('../../services/api');
 
 const TWO_OFFERS = [

@@ -16,6 +16,7 @@
  * still retires the row outright: there is nothing to broadcast.
  */
 import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import DashboardLayout from '../DashboardLayout';
 import { AlertCircle, FileText, X } from 'lucide-react';
 import { CONTROL_CLASS } from '../ui/formControls';
@@ -23,6 +24,7 @@ import OpportunityHistory from './OpportunityHistory';
 import OpportunityEvidence from './OpportunityEvidence';
 import OpportunityForm from './OpportunityForm';
 import SuperAdminExternalOpportunities from './SuperAdminExternalOpportunities';
+import OpportunityDistribution from './OpportunityDistribution';
 import { useAuth } from '../../context/AuthContext';
 import {
   fetchOpportunityInbox,
@@ -41,6 +43,9 @@ const ORIGIN_LABELS = {
 export default function OpportunityInbox() {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'ADMIN' && user?.superAdmin;
+  const [searchParams] = useSearchParams();
+  const requestedView = searchParams.get('view');
+  const activeView = ['review', 'distribution', 'external'].includes(requestedView) ? requestedView : 'review';
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -61,6 +66,17 @@ export default function OpportunityInbox() {
   const [managedRefreshToken, setManagedRefreshToken] = useState(0);
 
   useEffect(() => {
+    if (!isSuperAdmin) {
+      setError('This moderation inbox is available to super admins only. University supervisors can use their university Offer Inbox.');
+      setLoading(false);
+      return undefined;
+    }
+    if (activeView !== 'review') {
+      setLoading(false);
+      setError('');
+      return undefined;
+    }
+    setLoading(true);
     let cancelled = false;
     (async () => {
       try {
@@ -75,7 +91,7 @@ export default function OpportunityInbox() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [activeView, isSuperAdmin]);
 
   function openDecision(id, target) {
     setDeciding({ id, target });
@@ -168,40 +184,32 @@ export default function OpportunityInbox() {
     }
   }
 
+  const pageDetails = {
+    review: ['Review opportunity submissions', 'Verify or reject opportunities awaiting a super-admin decision.'],
+    distribution: ['Published & distribution', 'Track each publication, its university response, and student-feed status.'],
+    external: ['External opportunities', 'Record and manage opportunities received outside the platform.'],
+  }[activeView];
+
   return (
     <DashboardLayout
-      title="Opportunity inbox"
-      subtitle="Verify or reject the opportunities waiting for a verdict"
+      title={pageDetails[0]}
+      subtitle={pageDetails[1]}
       searchable={false}
     >
       <div className="space-y-6 max-w-7xl mx-auto">
         {isSuperAdmin && (
-          <section className="rounded-2xl border border-teal-200 bg-teal-50/70 p-5 dark:border-teal-900 dark:bg-teal-950/20">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">External opportunities</h2>
-                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Record offers received outside the platform, including their source and supporting evidence.</p>
-              </div>
-              <button type="button" onClick={() => setCreatingExternal((open) => !open)} className="rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-teal-800">
-                {creatingExternal ? 'Close form' : 'Add external advert'}
-              </button>
-            </div>
-            {creatingExternal && (
-              <div className="mt-5 border-t border-teal-200 pt-5 dark:border-teal-900">
-                <OpportunityForm onSaved={async () => {
-                  setCreatingExternal(false);
-                  setManagedRefreshToken((token) => token + 1);
-                  try {
-                    const refreshed = await fetchOpportunityInbox();
-                    setItems(Array.isArray(refreshed) ? refreshed : []);
-                  } catch (err) {
-                    setError(err.message || 'The inbox could not be refreshed.');
-                  }
-                }} />
-              </div>
-            )}
-            <SuperAdminExternalOpportunities refreshToken={managedRefreshToken} />
-          </section>
+          <nav aria-label="Opportunity administration" className="flex flex-wrap gap-2">
+            {[
+              ['review', 'Review submissions'],
+              ['distribution', 'Published & distribution'],
+              ['external', 'External opportunities'],
+            ].map(([view, label]) => (
+              <Link key={view} to={`/admin/opportunities?view=${view}`} aria-current={activeView === view ? 'page' : undefined}
+                className={`rounded-xl border px-3.5 py-2 text-sm font-semibold ${activeView === view ? 'border-teal-700 bg-teal-700 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}>
+                {label}
+              </Link>
+            ))}
+          </nav>
         )}
         {error && (
           <div
@@ -240,14 +248,40 @@ export default function OpportunityInbox() {
           </div>
         )}
 
-        {loading && (
+        {isSuperAdmin && activeView === 'distribution' && <OpportunityDistribution />}
+
+        {isSuperAdmin && activeView === 'external' && (
+          <section className="rounded-2xl border border-teal-200 bg-teal-50/70 p-5 dark:border-teal-900 dark:bg-teal-950/20">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Add an external opportunity</h2>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Record the source and evidence before publishing an offer received outside the platform.</p>
+              </div>
+              <button type="button" onClick={() => setCreatingExternal((open) => !open)} className="rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-teal-800">
+                {creatingExternal ? 'Close form' : 'Add external advert'}
+              </button>
+            </div>
+            {creatingExternal && (
+              <div className="mt-5 border-t border-teal-200 pt-5 dark:border-teal-900">
+                <OpportunityForm onSaved={() => {
+                  setCreatingExternal(false);
+                  setManagedRefreshToken((token) => token + 1);
+                  setNotice('External opportunity recorded.');
+                }} />
+              </div>
+            )}
+            <SuperAdminExternalOpportunities refreshToken={managedRefreshToken} />
+          </section>
+        )}
+
+        {isSuperAdmin && activeView === 'review' && loading && (
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
             <div className="w-4 h-4 border-2 border-teal-600 border-t-transparent rounded-full animate-spin" />
             <span>Loading the inbox...</span>
           </div>
         )}
 
-        {!loading && items.length === 0 && !error && (
+        {isSuperAdmin && activeView === 'review' && !loading && items.length === 0 && !error && (
           <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 shadow-xs">
             <div className="max-w-sm mx-auto flex flex-col items-center text-center">
               <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-400 mb-3">
@@ -263,7 +297,7 @@ export default function OpportunityInbox() {
           </section>
         )}
 
-        {!loading && items.length > 0 && (
+        {isSuperAdmin && activeView === 'review' && !loading && items.length > 0 && (
           <ul aria-label="Opportunities awaiting review" className="space-y-4">
             {items.map((item) => {
               const formOpen = deciding && deciding.id === item.id;

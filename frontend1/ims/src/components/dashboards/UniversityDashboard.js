@@ -72,11 +72,15 @@ const emptyAssignForm = {
   indSupervisorId: '',
 };
 
+const UNIVERSITY_DASHBOARD_TABS = ['overview', 'students', 'analytics', 'placements', 'diaries', 'evaluations', 'academic', 'advertise'];
+
 export default function UniversityDashboard() {
   const { user } = useAuth();
   const { isDark } = useTheme();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
   // PC11: land on Overview rather than the raw student table.
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState(() => UNIVERSITY_DASHBOARD_TABS.includes(requestedTab) ? requestedTab : 'overview');
   const [allStudents, setAllStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -94,7 +98,6 @@ export default function UniversityDashboard() {
   const [departments, setDepartments] = useState([]);
   const [programmes, setProgrammes] = useState([]);
   const [expandedUnits, setExpandedUnits] = useState({});
-  const [searchParams] = useSearchParams();
   const selectedUnitId = searchParams.get('unitId');
   const [stats, setStats] = useState(null);
   // PC12: charts 3 and 4 read this block. It previously logged failures to the
@@ -104,6 +107,20 @@ export default function UniversityDashboard() {
   const [statsError, setStatsError] = useState('');
   const [reviewDiary, setReviewDiary] = useState(null);
   const [reviewForm, setReviewForm] = useState({ status: 'APPROVED', feedback: '' });
+
+  useEffect(() => {
+    if (UNIVERSITY_DASHBOARD_TABS.includes(requestedTab) && requestedTab !== activeTab) {
+      setActiveTab(requestedTab);
+    }
+  }, [requestedTab, activeTab]);
+
+  function handleTabChange(tab) {
+    setActiveTab(tab);
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'overview') next.delete('tab');
+    else next.set('tab', tab);
+    setSearchParams(next, { replace: true });
+  }
 
   useEffect(() => {
     loadStudents();
@@ -1486,7 +1503,7 @@ export default function UniversityDashboard() {
         { id: 'advertise', label: 'Advertise' },
       ]}
       activeTab={activeTab}
-      onTabChange={setActiveTab}
+      onTabChange={handleTabChange}
     >
       <div className="space-y-6 max-w-7xl mx-auto">
 

@@ -34,7 +34,7 @@ public class SecurityConfig {
     private final SessionFreshnessFilter sessionFreshnessFilter;
     private final MustChangePasswordFilter mustChangePasswordFilter;
 
-    @Value("${APP_ALLOWED_ORIGINS:http://localhost:3000}")
+    @Value("${APP_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:13000}")
     private String allowedOrigins;
 
     public SecurityConfig(AuthorityRefreshFilter authorityRefreshFilter,

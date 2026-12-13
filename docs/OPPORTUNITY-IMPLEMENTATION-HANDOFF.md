@@ -6,7 +6,7 @@ For a business-level re-audit against the latest requirements—including what w
 
 ## Where work stopped
 
-The current committed checkpoint is `97f3f30` (`feat(opportunities): complete university-owned publishing`). It includes the earlier opportunity work through Phase 4, including central publication with university-local suppression and university-owned advert management. The current working tree contains the Phase 5 student referral and university review implementation. The admin dashboard keeps the moderation request separate from general student/diary loading: a regular `ADMIN` can receive 403 from the super-admin-only inbox without losing the rest of the dashboard.
+The latest committed checkpoint is `1a5d959` (`feat(opportunities): add private student referrals`), following `97f3f30` (`feat(opportunities): complete university-owned publishing`). The working tree now contains Phase 6 role-safe advert details and shared eligibility enforcement. The admin dashboard keeps the moderation request separate from general student/diary loading: a regular `ADMIN` can receive 403 from the super-admin-only inbox without losing the rest of the dashboard.
 
 The first opportunity work is therefore no longer S7.3. The remaining work is summarized in the blueprint, with legacy write bypasses, automatic distribution, complete application packets, capacity closure, student referrals, and the MySQL rollout as the main gaps.
 
@@ -62,11 +62,19 @@ University-sourced (R5) adverts now create their university's `SHARED` row, shar
 
 Phase 4 verification passed: the full backend suite ran 645 tests across 71 suites with 0 failures, errors, or skips. Focused verification also passed for `OpportunitySubmissionTest` (24, including immediate share creation and cross-university manager-list isolation), the migration DDL check (17), and feed/share/suppression side effects (35). The frontend production build completed with only existing lint warnings in unrelated components. Verification used the H2 test profile; no local MariaDB/MySQL migration or production database change was made. Phase 4 is committed as `97f3f30`.
 
-### Phase 5 progress — current working tree
+### Phase 5 progress — committed as `1a5d959`
 
 Students can submit a referral with title, description, host, location, deadline, source reference, and an optional note. The service derives both submitter and university from the authenticated student profile. Pending referrals are stored separately from vacancies, appear only in the student's own referral list and that university's supervisor queue, and do not enter the student opportunity feed. A university supervisor can approve and publish the referral as a verified university-scoped opportunity in one transaction, or reject it with a required reason. Both verdicts are retained and notify the referring student; approval also uses the existing share history and student publication fan-out. Review is row-locked to prevent concurrent verdicts.
 
 The additive migration is `backend/migration/add_opportunity_referrals.sql`; it has not been applied to MariaDB/MySQL. The full backend H2 suite passed 649 tests in 73 suites with 0 failures, errors, or skips. Focused integration assertions cover identity derivation, student and university isolation, pending feed invisibility, approval publication, rejection retention/notification, foreign-university denial, and duplicate review denial. The full frontend suite passed 219 tests in 31 suites. The production build completed with existing lint warnings in unrelated files. Production database compatibility remains unverified until migration rehearsal.
+
+### Phase 6 progress — in the current working tree
+
+The student advert detail response now contains logistics, dates/duration, responsibilities, expected deliverables, skills, benefits, safety, stipend, contact, application instructions, required documents, and attachment metadata permitted to that viewer. A shared UI detail panel is available from student opportunities, university-owned adverts, central-offer inbox rows, and university proposal rows. University detail is scoped to a university linked to that advert; student detail returns 404 unless there is a live share and the student matches it.
+
+`OpportunityEligibilityService` is applied at student feed/detail, attachment list/download, and application submission. It intersects live university share, advert/share programme and department, school, year, degree level, and deadline. Degree level comes from the student's linked `Programme`. `students` and `student_profiles` have no verified CGPA field, so a non-null `min_cgpa` fails closed: that advert is hidden and cannot be applied for until a trustworthy CGPA source exists.
+
+Phase 6 automated verification passes: full backend suite 654 tests / 73 suites; full frontend suite 221 tests / 32 suites; production build succeeds. Focused tests cover student-safe detail, school/degree targeting, fail-closed CGPA, application eligibility, university detail access, and attachment scopes. Build warnings are in unrelated components. No populated browser walkthrough has been run; the code changes require no new migration, while the existing referral migration remains for the Phase 10 database rehearsal. The UI implementation is functionally complete pending a manual browser acceptance pass.
 
 ## Verification done in this continuation
 
@@ -77,7 +85,7 @@ The additive migration is `backend/migration/add_opportunity_referrals.sql`; it 
 - Frontend `OfferInbox.test.js`: 18 tests passed, including the university application acceptance action and placement handoff notice.
 - `git diff --check` passed.
 
-The full local checks and browser walkthrough are now complete; see the final verification section below.
+The recorded Phase 5 checks and walkthrough notes are below; Phase 6 has separate verification status.
 
 ## End-to-end gaps addressed in the current working tree
 
@@ -99,8 +107,8 @@ Opportunity history is available from the advert detail surfaces in the student 
 
 ## Final verification in this continuation
 
-- Full backend suite for Phase 5: 649 tests across 73 suites passed, with 0 failures, errors, or skips (`./mvnw -q test`, H2).
-- Full frontend suite: 31 suites / 219 tests passed (`CI=true npm test -- --watchAll=false --runInBand`). Existing React Router and `act(...)` warnings were logged; assertions passed.
+- Full backend suite for Phase 5: 649 tests across 73 suites passed; Phase 6 full backend suite: 654 tests across 73 suites passed, with 0 failures, errors, or skips (`./mvnw -q test`, H2).
+- Full frontend suite for Phase 5: 31 suites / 219 tests; Phase 6: 32 suites / 221 tests passed (`CI=true npm test -- --watchAll=false --runInBand`). Existing React Router and `act(...)` warnings were logged; assertions passed.
 - Frontend production build completed (`npm run build`); existing lint warnings are in unrelated components.
 - The referral flow was covered by MockMvc integration tests and the student form interaction test. No populated browser walkthrough of the new referral flow has been run.
 - The earlier browser walkthrough on isolated local dev ports loaded sign-in, authenticated against local H2 dev data, opened `/admin/opportunities`, and confirmed the empty moderation inbox state rendered. The existing application on port 8082 was not stopped or modified by that walkthrough.
@@ -115,4 +123,4 @@ The startup stall investigation has not been completed. Prior local observations
 
 ## Local state to preserve
 
-Phase 5 changes in the current working tree are uncommitted. The existing untracked `docs/BRANCH_ANALYSIS_PLAN.md` predates this work and must be preserved. The active checkout is `fred`; do not switch branches until the local changes have been reviewed or committed.
+Phase 5 is committed as `1a5d959`. Phase 6 implementation and handoff updates are uncommitted. The unrelated untracked `docs/BRANCH_ANALYSIS_PLAN.md` predates this work and remains untouched. The active checkout is `fred`.

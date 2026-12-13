@@ -84,6 +84,9 @@ class ApplicationAdvertStatusGateTest {
     @Autowired
     private ApplicationRepository applicationRepository;
 
+    @Autowired
+    private OpportunityShareRepository shareRepository;
+
     private String suffix() {
         return Long.toString(System.nanoTime());
     }
@@ -99,9 +102,16 @@ class ApplicationAdvertStatusGateTest {
     }
 
     private Vacancy vacancyWithStatus(String status, String title) {
-        return vacancyRepository.save(new Vacancy(title, "A description of the role",
+        Vacancy saved = vacancyRepository.save(new Vacancy(title, "A description of the role",
                 createCompany("Gate Co " + suffix()), "Kampala", "Some requirements",
                 status, LocalDate.now().plusMonths(2), LocalDate.now()));
+        OpportunityShare share = new OpportunityShare();
+        share.setVacancyId(saved.getId());
+        share.setUniversityId(uniA());
+        share.setStatus(OpportunityShare.Status.SHARED);
+        share.setSharedBy(1L);
+        shareRepository.save(share);
+        return saved;
     }
 
     private Student createStudent() {
@@ -220,6 +230,38 @@ class ApplicationAdvertStatusGateTest {
                         .content(applyBody(vacancy)))
                 .andExpect(status().isConflict());
 
+        assertThat(applicationRepository.findByVacancyIdAndStudentId(vacancy.getId(), student.getId()))
+                .isEmpty();
+    }
+
+    @Test
+    void aStudentOutsideAdvertTargetingCannotApply() throws Exception {
+        Vacancy vacancy = vacancyWithStatus("PUBLISHED", "Targeted advert");
+        OpportunityShare share = shareRepository.findByVacancyIdAndUniversityId(vacancy.getId(), uniA())
+                .orElseThrow();
+        share.setTargetYearOfStudy("3");
+        shareRepository.save(share);
+        Student student = createStudent();
+
+        mockMvc.perform(post("/api/applications").with(as(student))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(applyBody(vacancy)))
+                .andExpect(status().isNotFound());
+        assertThat(applicationRepository.findByVacancyIdAndStudentId(vacancy.getId(), student.getId()))
+                .isEmpty();
+    }
+
+    @Test
+    void cgpaTargetedAdvertCannotBeAppliedToWithoutVerifiedCgpaProfileData() throws Exception {
+        Vacancy vacancy = vacancyWithStatus("PUBLISHED", "CGPA-targeted advert");
+        vacancy.setMinCgpa(new java.math.BigDecimal("2.50"));
+        vacancyRepository.save(vacancy);
+        Student student = createStudent();
+
+        mockMvc.perform(post("/api/applications").with(as(student))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(applyBody(vacancy)))
+                .andExpect(status().isNotFound());
         assertThat(applicationRepository.findByVacancyIdAndStudentId(vacancy.getId(), student.getId()))
                 .isEmpty();
     }

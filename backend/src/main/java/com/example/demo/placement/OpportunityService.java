@@ -3,6 +3,8 @@ package com.example.demo.placement;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -78,6 +80,8 @@ public class OpportunityService {
     private final ApplicationRepository applicationRepository;
     private final StudentRepository studentRepository;
     private final OpportunityAudienceResolver audienceResolver;
+    private final OpportunityEligibilityService eligibilityService;
+    private final OpportunityAttachmentService attachmentService;
     private final SchoolRepository schoolRepository;
     private final DepartmentRepository departmentRepository;
     private final ProgrammeRepository programmeRepository;
@@ -93,6 +97,8 @@ public class OpportunityService {
             OpportunityStatusHistoryRepository historyRepository,
             ApplicationRepository applicationRepository, StudentRepository studentRepository,
             OpportunityAudienceResolver audienceResolver,
+            OpportunityEligibilityService eligibilityService,
+            OpportunityAttachmentService attachmentService,
             SchoolRepository schoolRepository,
             DepartmentRepository departmentRepository, ProgrammeRepository programmeRepository,
             UniversityRepository universityRepository,
@@ -106,6 +112,8 @@ public class OpportunityService {
         this.applicationRepository = applicationRepository;
         this.studentRepository = studentRepository;
         this.audienceResolver = audienceResolver;
+        this.eligibilityService = eligibilityService;
+        this.attachmentService = attachmentService;
         this.schoolRepository = schoolRepository;
         this.departmentRepository = departmentRepository;
         this.programmeRepository = programmeRepository;
@@ -470,6 +478,44 @@ public class OpportunityService {
                 .toList();
     }
 
+    /** All central/legacy opportunity publications and their university/feed status. */
+    public List<OpportunityDistributionRow> listOpportunityDistribution(UserEntity actor) {
+        if (!Boolean.TRUE.equals(actor.getSuperAdmin())) {
+            throw new AccessDeniedException("Only a super admin can view opportunity distribution.");
+        }
+        List<OpportunityOffer> offers = offerRepository.findAllByOrderByOfferedAtDesc();
+        if (offers.isEmpty()) return List.of();
+
+        Map<Long, Vacancy> adverts = vacancyRepository.findAllById(
+                offers.stream().map(OpportunityOffer::getVacancyId).distinct().toList())
+                .stream().collect(java.util.stream.Collectors.toMap(Vacancy::getId, Function.identity()));
+        List<Integer> universityIds = offers.stream().map(OpportunityOffer::getUniversityId)
+                .filter(Objects::nonNull).distinct().map(Math::toIntExact).toList();
+        Map<Integer, com.example.demo.university.University> universities =
+                universityRepository.findAllById(universityIds).stream()
+                        .collect(java.util.stream.Collectors.toMap(
+                                com.example.demo.university.University::getUniversityId, Function.identity()));
+        List<Long> offerIds = offers.stream().map(OpportunityOffer::getId).toList();
+        Map<Long, OpportunityShare> shares = shareRepository.findByOfferIdIn(offerIds).stream()
+                .collect(java.util.stream.Collectors.toMap(OpportunityShare::getOfferId, Function.identity(),
+                        (first, ignored) -> first));
+
+        return offers.stream().map(offer -> {
+            Vacancy advert = adverts.get(offer.getVacancyId());
+            com.example.demo.university.University university =
+                    universities.get(Math.toIntExact(offer.getUniversityId()));
+            OpportunityShare share = shares.get(offer.getId());
+            return new OpportunityDistributionRow(
+                    offer.getId(), offer.getVacancyId(), advert == null ? "Unavailable opportunity" : advert.getTitle(),
+                    advert == null ? null : advert.getExternalOrgName(), offer.getUniversityId(),
+                    university == null ? "Unknown university" : university.getFullName(),
+                    university == null ? null : university.getShortForm(), offer.getStatus().name(),
+                    offer.getOfferedAt(), offer.getRespondedAt(), offer.getResponseNote(),
+                    share == null ? "NOT_SHARED" : share.getStatus().name(),
+                    share == null ? null : share.getSharedAt(), share == null ? null : share.getClosedAt());
+        }).toList();
+    }
+
     /**
      * S4.1: {@code GET /inbox} — the queue of everything still awaiting a verdict
      * ({@code PENDING_REVIEW} + {@code UNVERIFIED}), newest first.
@@ -648,8 +694,6 @@ public class OpportunityService {
         }
         Student viewer = requireStudent(actor);
         java.util.Set<Long> appliedTo = appliedVacancyIds(viewer);
-        java.time.LocalDate today = java.time.LocalDate.now();
-
         java.util.List<OpportunityFeedItem> feed = new java.util.ArrayList<>();
         for (OpportunityShare share : shareRepository
                 .findByUniversityIdAndStatusOrderBySharedAtDesc(universityId, OpportunityShare.Status.SHARED)) {
@@ -657,10 +701,7 @@ public class OpportunityService {
             if (advert == null || advert.getStatus() != Vacancy.Status.PUBLISHED) {
                 continue;
             }
-            if (advert.getDeadline() != null && advert.getDeadline().isBefore(today)) {
-                continue;
-            }
-            if (!addressesViewer(share, viewer)) {
+            if (!eligibilityService.isEligible(advert, share, viewer)) {
                 continue;
             }
             feed.add(toFeedItem(share, advert, appliedTo));
@@ -681,11 +722,11 @@ public class OpportunityService {
      * does not address a year 2 student, and a student outside the audience
      * must not be able to read the advert by id [H2].
      *
-     * <p>Deliberately <b>not</b> deadline-gated: the deadline narrows what the
-     * feed browses, but an advert that addressed this student stays readable
-     * (their existing application's advert must never 404 out from under them).
+     * The same eligibility decision used by the feed and application path
+     * applies here, including deadline. Existing applications retain their own
+     * application and placement records when the advert expires.
      */
-    public OpportunityFeedItem feedItem(UserEntity actor, Long vacancyId) {
+    public OpportunityDetail feedItem(UserEntity actor, Long vacancyId) {
         Vacancy advert = audienceResolver.requireVisible(actor, vacancyId);
         Long universityId = actor.getUniversityId();
         OpportunityShare share = universityId == null ? null
@@ -696,16 +737,32 @@ public class OpportunityService {
             throw new java.util.NoSuchElementException("Opportunity not found.");
         }
         Student viewer = requireStudent(actor);
-        if (!addressesViewer(share, viewer)) {
+        if (!eligibilityService.isEligible(advert, share, viewer)) {
             throw new java.util.NoSuchElementException("Opportunity not found.");
         }
-        return toFeedItem(share, advert, appliedVacancyIds(viewer));
+        return toDetail(actor, share, advert, appliedVacancyIds(viewer));
+    }
+
+    /** Role-scoped detail for the university that received, submitted or shared an advert. */
+    public OpportunityDetail universityDetail(UserEntity actor, Long vacancyId) {
+        Vacancy advert = audienceResolver.requireVisible(actor, vacancyId);
+        if (!"SUPERVISOR".equals(actor.getRole().name())
+                || audienceResolver.capacityOf(actor, advert) != OpportunityAudienceResolver.Capacity.UNIVERSITY) {
+            throw new java.util.NoSuchElementException("Opportunity not found.");
+        }
+        OpportunityShare share = actor.getUniversityId() == null ? null
+                : shareRepository.findByVacancyIdAndUniversityId(vacancyId, actor.getUniversityId()).orElse(null);
+        return toDetail(actor, share, advert, Set.of());
     }
 
     /** The viewer's {@code students} row — targeting questions are unanswerable without it. */
     private Student requireStudent(UserEntity actor) {
-        return studentRepository.findByUserId(actor.getId())
+        Student student = studentRepository.findByUserId(actor.getId())
                 .orElseThrow(() -> new AccessDeniedException("Your account has no student record."));
+        if (!Objects.equals(actor.getUniversityId(), student.getUniversityId())) {
+            throw new AccessDeniedException("Your student record is not linked to this university account.");
+        }
+        return student;
     }
 
     /** Which adverts this student already applied to — the {@code applied} flag's whole source. */
@@ -721,37 +778,34 @@ public class OpportunityService {
      * populated one must contain the student's own value, and a student missing
      * that attribute entirely cannot be confirmed into a narrowed audience.
      */
-    private boolean addressesViewer(OpportunityShare share, Student viewer) {
-        return csvContains(share.getTargetProgrammeIds(), viewer.getProgrammeId())
-                && csvContains(share.getTargetDepartmentIds(), viewer.getDepartmentId())
-                && csvContains(share.getTargetYearOfStudy(),
-                        viewer.getYearOfStudy() == null ? null : viewer.getYearOfStudy().longValue());
-    }
-
-    private boolean csvContains(String csv, Long value) {
-        if (csv == null || csv.isBlank()) {
-            return true;
-        }
-        if (value == null) {
-            return false;
-        }
-        for (String part : csv.split(",")) {
-            if (part.trim().equals(java.lang.Long.toString(value))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /** One feed row — the share says why it is here, the advert says what it is, the viewer says what applies. */
     private OpportunityFeedItem toFeedItem(OpportunityShare share, Vacancy advert,
             java.util.Set<Long> appliedTo) {
-        return new OpportunityFeedItem(advert.getId(), share.getId(), advert.getTitle(),
+        return new OpportunityFeedItem(advert.getId(), share == null ? null : share.getId(), advert.getTitle(),
                 advert.getDescription(), advert.getLocation(), advert.getExternalOrgName(),
                 advert.getWorkMode() == null ? null : advert.getWorkMode().name(),
-                advert.getDeadline(), advert.getStatus().name(), share.getSharedAt(), share.getNote(),
+                advert.getDeadline(), advert.getStatus().name(), share == null ? null : share.getSharedAt(),
+                share == null ? null : share.getNote(),
                 appliedTo.contains(advert.getId()),
                 (int) applicationRepository.countByVacancyId(advert.getId()));
+    }
+
+    private OpportunityDetail toDetail(UserEntity actor, OpportunityShare share, Vacancy advert,
+            java.util.Set<Long> appliedTo) {
+        OpportunityFeedItem feed = toFeedItem(share, advert, appliedTo);
+        return new OpportunityDetail(feed.id(), feed.title(), feed.description(),
+                feed.location(), feed.externalOrgName(), feed.workMode(), feed.deadline(), feed.status(),
+                feed.sharedAt(), feed.shareNote(), feed.applied(), feed.applicationCount(),
+                advert.getResponsibilities(), advert.getDeliverablesExpected(), advert.getBenefits(),
+                advert.getRequiredSkills(), advert.getNiceToHave(), advert.getToolsTechnologies(),
+                advert.getSafetyOrientationRequired(), advert.getSafetyNotes(), advert.getCountry(),
+                advert.getCity(), advert.getAddressDetail(), advert.getDurationWeeks(), advert.getStartDate(),
+                advert.getEndDate(), advert.getIsPaid(), advert.getStipendAmount(), advert.getStipendCurrency(),
+                advert.getStipendPeriod(), advert.getEligibilityNotes(), advert.getContactPersonName(),
+                advert.getContactRole(), advert.getContactEmail(), advert.getContactPhone(),
+                advert.getApplicationInstructions(), advert.getApplicationEmail(), advert.getApplicationPhone(),
+                advert.getApplicationUrl(), advert.getRequiredAttachments(),
+                attachmentService.list(actor, advert.getId()));
     }
 
     /**

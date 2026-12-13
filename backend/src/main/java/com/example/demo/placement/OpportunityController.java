@@ -158,6 +158,18 @@ public class OpportunityController {
         return ResponseEntity.ok(opportunityService.listSuperAdminAdverts(actor));
     }
 
+    /** Super-admin publication ledger across opportunities and recipient universities. */
+    @GetMapping("/distribution")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ResponseEntity<List<OpportunityDistributionRow>> distribution(Principal principal) {
+        UserEntity actor = principal == null ? null
+                : userRepository.findByUsername(principal.getName()).orElse(null);
+        if (actor == null) {
+            throw new AccessDeniedException("A distribution list must come from a known session.");
+        }
+        return ResponseEntity.ok(opportunityService.listOpportunityDistribution(actor));
+    }
+
     /**
      * S4.1: the moderation inbox — super-admin only. {@code STUDENT},
      * {@code SUPERVISOR} and {@code COMPANY} are refused by the authority gate
@@ -423,22 +435,22 @@ public class OpportunityController {
     }
 
     /**
-     * S6.4 (plan §6.4): {@code GET /api/opportunities/{id}} — the same read by
-     * id, 404 unless a live share addresses this student [H3]. The door is
-     * {@code STUDENT}-only; past it the S2.3 resolver decides existence (a
-     * guessed, unshared, closed or withdrawn advert is indistinguishable from
-     * a missing one) and the service adds the targeting match, so a student
-     * narrowed out of the share's audience cannot read it by id either [H2].
+     * Phase 6: {@code GET /api/opportunities/{id}} returns safe advert details
+     * to an eligible student or a supervisor linked to the advert's university.
+     * Student reads require a live share and matching eligibility; university
+     * reads use the resolver's tenancy link. Out-of-scope ids return 404.
      */
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('STUDENT')")
-    public ResponseEntity<OpportunityFeedItem> feedItem(@PathVariable Long id, Principal principal) {
+    @PreAuthorize("hasAnyAuthority('STUDENT', 'SUPERVISOR')")
+    public ResponseEntity<OpportunityDetail> feedItem(@PathVariable Long id, Principal principal) {
         UserEntity actor = principal == null ? null
                 : userRepository.findByUsername(principal.getName()).orElse(null);
         if (actor == null) {
             throw new AccessDeniedException("An opportunity must come from a known session.");
         }
-        return ResponseEntity.ok(opportunityService.feedItem(actor, id));
+        return ResponseEntity.ok("SUPERVISOR".equals(actor.getRole().name())
+                ? opportunityService.universityDetail(actor, id)
+                : opportunityService.feedItem(actor, id));
     }
 
     // --- S6.7 (plan §6.6): attachments ---------------------------------

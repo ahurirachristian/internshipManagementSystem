@@ -23,6 +23,8 @@ import com.example.demo.auth.UserEntity;
 import com.example.demo.auth.UserRepository;
 import com.example.demo.student.Student;
 import com.example.demo.student.StudentRepository;
+import com.example.demo.programme.Programme;
+import com.example.demo.programme.ProgrammeRepository;
 import com.example.demo.university.University;
 import com.example.demo.university.UniversityRepository;
 import com.jayway.jsonpath.JsonPath;
@@ -72,6 +74,8 @@ class OpportunityFeedTest {
     private ApplicationRepository applicationRepository;
     @Autowired
     private StudentRepository studentRepository;
+    @Autowired
+    private ProgrammeRepository programmeRepository;
 
     // --- Fixtures ---
 
@@ -361,6 +365,87 @@ class OpportunityFeedTest {
         assertThat(((Number) JsonPath.read(body, "$.id")).longValue()).isEqualTo(advertId);
         assertThat((Boolean) JsonPath.read(body, "$.applied")).isFalse();
         assertThat((Integer) JsonPath.read(body, "$.applicationCount")).isZero();
+        assertThat(body).doesNotContain("verificationStatus", "companyId", "sourceReference", "shareId");
+    }
+
+    @Test
+    void studentDetailReturnsDecisionFieldsWithoutModerationOrTenantMetadata() throws Exception {
+        long uniA = university();
+        UserEntity viewer = student(uniA, null, null, null);
+        Vacancy advert = vacancyRepository.findById(advert(Vacancy.Status.PUBLISHED,
+                LocalDate.now().plusDays(30))).orElseThrow();
+        advert.setResponsibilities("Build and document a feature.");
+        advert.setDeliverablesExpected("Working source and report");
+        advert.setDurationWeeks(12);
+        advert.setStipendAmount(new java.math.BigDecimal("450000.00"));
+        advert.setStipendCurrency("UGX");
+        advert.setSafetyOrientationRequired(true);
+        advert.setContactEmail("contact@example.test");
+        advert.setApplicationInstructions("Apply through this system");
+        advert.setSourceReference("private-source-record");
+        advert.setVerificationNote("private moderator note");
+        vacancyRepository.save(advert);
+        shareRow(advert.getId(), uniA);
+
+        String body = mockMvc.perform(get("/api/opportunities/" + advert.getId()).with(as(viewer)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat((String) JsonPath.read(body, "$.responsibilities")).contains("Build");
+        assertThat((String) JsonPath.read(body, "$.deliverablesExpected")).contains("report");
+        assertThat((Integer) JsonPath.read(body, "$.durationWeeks")).isEqualTo(12);
+        assertThat((String) JsonPath.read(body, "$.stipendCurrency")).isEqualTo("UGX");
+        assertThat((Boolean) JsonPath.read(body, "$.safetyOrientationRequired")).isTrue();
+        assertThat((String) JsonPath.read(body, "$.contactEmail")).isEqualTo("contact@example.test");
+        assertThat((String) JsonPath.read(body, "$.applicationInstructions")).contains("system");
+        assertThat(body).doesNotContain("private-source-record", "private moderator note", "verificationStatus");
+    }
+
+    @Test
+    void advertSchoolAndDegreeTargetingNarrowFeedAndByIdReads() throws Exception {
+        long uniA = university();
+        UserEntity viewer = student(uniA, null, null, 3);
+        Vacancy advert = vacancyRepository.findById(advert(Vacancy.Status.PUBLISHED,
+                LocalDate.now().plusDays(30))).orElseThrow();
+        advert.setTargetSchoolIds("999991");
+        vacancyRepository.save(advert);
+        shareRow(advert.getId(), uniA);
+
+        assertThat(feedIds(viewer)).doesNotContain(advert.getId());
+        mockMvc.perform(get("/api/opportunities/" + advert.getId()).with(as(viewer)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void degreeLevelUsesTheLinkedProgrammeAndCgpaFailsClosedWithoutProfileData() throws Exception {
+        long uniA = university();
+        int programmeId = (int) (System.nanoTime() % 1_000_000_000L) + 1;
+        Programme programme = new Programme();
+        programme.setProgrammeId(programmeId);
+        programme.setSchoolId(990001);
+        programme.setUniversityId(Math.toIntExact(uniA));
+        programme.setProgrammeCode("P" + programmeId);
+        programme.setProgrammeName("Bachelor of Computing");
+        programme.setProgrammeLevel("BACHELOR");
+        programme.setDurationYears(4);
+        programmeRepository.save(programme);
+        UserEntity viewer = student(uniA, null, (long) programmeId, 3);
+        Vacancy advert = vacancyRepository.findById(advert(Vacancy.Status.PUBLISHED,
+                LocalDate.now().plusDays(30))).orElseThrow();
+        advert.setTargetDegreeLevels("BACHELOR");
+        vacancyRepository.save(advert);
+        shareRow(advert.getId(), uniA);
+
+        assertThat(feedIds(viewer)).contains(advert.getId());
+        advert.setTargetDegreeLevels("DIPLOMA");
+        vacancyRepository.save(advert);
+        assertThat(feedIds(viewer)).doesNotContain(advert.getId());
+
+        advert.setTargetDegreeLevels(null);
+        advert.setMinCgpa(new java.math.BigDecimal("2.50"));
+        vacancyRepository.save(advert);
+        assertThat(feedIds(viewer)).doesNotContain(advert.getId());
+        mockMvc.perform(get("/api/opportunities/" + advert.getId()).with(as(viewer)))
+                .andExpect(status().isNotFound());
     }
 
     // --- Doors: the mirror of every other endpoint on the controller ---
@@ -383,14 +468,14 @@ class OpportunityFeedTest {
     }
 
     @Test
-    void theFeedItemDoorIsStudentOnly() throws Exception {
+    void theDetailEndpointAllowsOnlyAddressedStudentsAndTheirUniversity() throws Exception {
         long uniA = university();
         UserEntity supervisor = account("feedsup", Role.SUPERVISOR, uniA);
         long advertId = advert(Vacancy.Status.PUBLISHED, LocalDate.now().plusDays(30));
         shareRow(advertId, uniA);
 
         mockMvc.perform(get("/api/opportunities/" + advertId).with(as(supervisor)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk());
         mockMvc.perform(get("/api/opportunities/" + advertId))
                 .andExpect(status().isUnauthorized());
     }

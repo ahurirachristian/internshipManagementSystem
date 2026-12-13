@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import OpportunityForm from './OpportunityForm';
 import OpportunityEvidence from './OpportunityEvidence';
 import OpportunityHistory from './OpportunityHistory';
-import { closeOpportunityShare, fetchSharedOpportunities, fetchUniversityOpportunities, fetchOpportunityReferralQueue, reviewOpportunityReferral } from '../../services/api';
+import { closeOpportunityShare, fetchSharedOpportunities, fetchUniversityOpportunities, fetchOpportunityReferralQueue, reviewOpportunityReferral, fetchOpportunityDetail } from '../../services/api';
+import OpportunityDetailPanel from '../ui/OpportunityDetailPanel';
 
 const readable = (value) => value?.replaceAll('_', ' ').toLowerCase() || 'Unknown';
 
@@ -14,6 +15,7 @@ export default function UniversityOpportunities() {
   const [editing, setEditing] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [details, setDetails] = useState({});
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -63,6 +65,18 @@ export default function UniversityOpportunities() {
     } catch (cause) {
       setError(cause.message || 'Could not review this referral.');
     }
+  };
+
+  const toggleDetail = async (advertId) => {
+    if (details[advertId]) {
+      setDetails((current) => ({ ...current, [advertId]: null }));
+      return;
+    }
+    try {
+      const detail = await fetchOpportunityDetail(advertId);
+      setDetails((current) => ({ ...current, [advertId]: detail }));
+    }
+    catch (cause) { setError(cause.message || 'Could not load advert details.'); }
   };
 
   return (
@@ -118,9 +132,11 @@ export default function UniversityOpportunities() {
                   </div>
                   <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-300">{advert.description}</p>
                   <div className="mt-4 flex flex-wrap gap-2">
+                    <button type="button" onClick={() => toggleDetail(advert.id)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium dark:border-slate-700">{details[advert.id] ? 'Hide details' : 'Full details'}</button>
                     <button type="button" onClick={() => setEditing(advert)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium dark:border-slate-700">Edit</button>
                     {share?.status === 'SHARED' && <button type="button" onClick={() => suppress(advert)} className="rounded-lg border border-amber-300 px-3 py-2 text-sm font-medium text-amber-800 dark:border-amber-800 dark:text-amber-300">Remove from student feed</button>}
                   </div>
+                  {details[advert.id] && <OpportunityDetailPanel detail={details[advert.id]} />}
                   <details className="mt-4 text-sm">
                     <summary className="cursor-pointer font-medium">Evidence and history</summary>
                     <div className="mt-3 space-y-4"><OpportunityEvidence opportunityId={advert.id} /><OpportunityHistory opportunityId={advert.id} /></div>

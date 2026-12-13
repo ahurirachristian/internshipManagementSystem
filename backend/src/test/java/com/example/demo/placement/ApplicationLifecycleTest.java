@@ -75,6 +75,9 @@ class ApplicationLifecycleTest {
     private ApplicationRepository applicationRepository;
 
     @Autowired
+    private OpportunityShareRepository shareRepository;
+
+    @Autowired
     private PlacementRepository placementRepository;
 
     @Autowired
@@ -141,8 +144,17 @@ class ApplicationLifecycleTest {
     }
 
     private Vacancy vacancy(Long companyId, String title, String status) {
-        return vacancyRepository.save(new Vacancy(title, "desc", companyId, "Kigali", "none",
+        Vacancy saved = vacancyRepository.save(new Vacancy(title, "desc", companyId, "Kigali", "none",
                 status, LocalDate.now().plusMonths(2), LocalDate.now()));
+        if (saved.getStatus().acceptsApplications()) {
+            OpportunityShare share = new OpportunityShare();
+            share.setVacancyId(saved.getId());
+            share.setUniversityId(uniA());
+            share.setStatus(OpportunityShare.Status.SHARED);
+            share.setSharedBy(1L);
+            shareRepository.save(share);
+        }
+        return saved;
     }
 
     private Vacancy openVacancy(Long companyId, String title) {

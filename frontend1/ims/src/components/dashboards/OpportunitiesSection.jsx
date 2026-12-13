@@ -4,12 +4,14 @@ import {
   applyToVacancy,
   fetchApplications,
   fetchOpportunityFeed,
+  fetchOpportunityDetail,
   fetchMyOpportunityReferrals,
   submitOpportunityReferral,
 } from '../../services/api';
 import OpportunityCard from '../ui/OpportunityCard';
 import OpportunityHistory from './OpportunityHistory';
 import { CONTROL_CLASS } from '../ui/formControls';
+import OpportunityDetailPanel from '../ui/OpportunityDetailPanel';
 
 /**
  * S7.2 (opportunity plan §8.8): the student's opportunity tab — the scoped
@@ -43,6 +45,9 @@ export default function OpportunitiesSection() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [applyingId, setApplyingId] = useState(null);
+  const [details, setDetails] = useState({});
+  const [detailError, setDetailError] = useState('');
+  const [loadingDetailId, setLoadingDetailId] = useState(null);
 
   const loadAll = useCallback(async function loadAll() {
     setLoading(true);
@@ -79,6 +84,23 @@ export default function OpportunitiesSection() {
       setError(err.message || 'Unable to submit your application.');
     } finally {
       setApplyingId(null);
+    }
+  }
+
+  async function toggleDetails(item) {
+    if (details[item.id]) {
+      setDetails((current) => ({ ...current, [item.id]: null }));
+      return;
+    }
+    setLoadingDetailId(item.id);
+    setDetailError('');
+    try {
+      const detail = await fetchOpportunityDetail(item.id);
+      setDetails((current) => ({ ...current, [item.id]: detail }));
+    } catch (err) {
+      setDetailError(err.message || 'Unable to load opportunity details.');
+    } finally {
+      setLoadingDetailId(null);
     }
   }
 
@@ -172,7 +194,11 @@ export default function OpportunitiesSection() {
               return (
                 <li key={`${item.shareId ?? 'share'}-${item.id}`}>
                   <OpportunityCard opportunity={item} audience="STUDENT">
-                    <div className="flex justify-end">
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <button type="button" onClick={() => toggleDetails(item)} disabled={loadingDetailId === item.id}
+                        className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50">
+                        {loadingDetailId === item.id ? 'Loading…' : details[item.id] ? 'Hide details' : 'Full details'}
+                      </button>
                       <button
                         type="button"
                         disabled={alreadyApplied || applyingId === item.id}
@@ -180,13 +206,11 @@ export default function OpportunitiesSection() {
                         aria-label={`Apply for ${item.title}`}
                         className="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-teal-700"
                       >
-                        {alreadyApplied
-                          ? 'Applied'
-                          : applyingId === item.id
-                            ? 'Applying...'
-                            : 'Apply'}
+                        {alreadyApplied ? 'Applied' : applyingId === item.id ? 'Applying...' : 'Apply'}
                       </button>
                     </div>
+                    {detailError && <p role="alert" className="mt-2 text-xs text-rose-700">{detailError}</p>}
+                    {details[item.id] && <OpportunityDetailPanel detail={details[item.id]} />}
                     <OpportunityHistory opportunityId={item.id} />
                   </OpportunityCard>
                 </li>

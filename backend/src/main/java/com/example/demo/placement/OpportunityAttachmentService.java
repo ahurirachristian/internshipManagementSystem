@@ -86,11 +86,13 @@ public class OpportunityAttachmentService {
     private final StudentRepository studentRepository;
     private final OpportunityShareRepository shareRepository;
     private final ProgrammeRepository programmeRepository;
+    private final OpportunityEligibilityService eligibilityService;
 
     public OpportunityAttachmentService(OpportunityAttachmentRepository attachmentRepository,
             VacancyRepository vacancyRepository, OpportunityAudienceResolver audienceResolver,
             FileStorageService fileStorageService, StudentRepository studentRepository,
-            OpportunityShareRepository shareRepository, ProgrammeRepository programmeRepository) {
+            OpportunityShareRepository shareRepository, ProgrammeRepository programmeRepository,
+            OpportunityEligibilityService eligibilityService) {
         this.attachmentRepository = attachmentRepository;
         this.vacancyRepository = vacancyRepository;
         this.audienceResolver = audienceResolver;
@@ -98,6 +100,7 @@ public class OpportunityAttachmentService {
         this.studentRepository = studentRepository;
         this.shareRepository = shareRepository;
         this.programmeRepository = programmeRepository;
+        this.eligibilityService = eligibilityService;
     }
 
     // --- S6.7 write: upload ------------------------------------------------
@@ -248,6 +251,7 @@ public class OpportunityAttachmentService {
     public List<OpportunityAttachmentItem> list(UserEntity actor, Long vacancyId) {
         Vacancy advert = audienceResolver.requireVisible(actor, vacancyId);
         OpportunityAudienceResolver.Capacity capacity = audienceResolver.capacityOf(actor, advert);
+        requireStudentEligibility(actor, advert, vacancyId, capacity);
         if (capacity == OpportunityAudienceResolver.Capacity.STUDENT
                 && !shareAddressesViewer(actor, vacancyId)) {
             // The share exists (the resolver proved it) but its targeting narrows
@@ -280,6 +284,7 @@ public class OpportunityAttachmentService {
                 .orElseThrow(() -> new NoSuchElementException("Attachment not found."));
         Vacancy advert = audienceResolver.requireVisible(actor, row.getVacancyId());
         OpportunityAudienceResolver.Capacity capacity = audienceResolver.capacityOf(actor, advert);
+        requireStudentEligibility(actor, advert, row.getVacancyId(), capacity);
         if (!addresses(actor, capacity, row)) {
             throw new NoSuchElementException("Attachment not found.");
         }
@@ -416,6 +421,17 @@ public class OpportunityAttachmentService {
                 && csvContains(share.getTargetDepartmentIds(), viewer.getDepartmentId())
                 && csvContains(share.getTargetYearOfStudy(),
                         viewer.getYearOfStudy() == null ? null : viewer.getYearOfStudy().longValue());
+    }
+
+    private void requireStudentEligibility(UserEntity actor, Vacancy advert, Long vacancyId,
+            OpportunityAudienceResolver.Capacity capacity) {
+        if (capacity != OpportunityAudienceResolver.Capacity.STUDENT) return;
+        Student student = requireStudent(actor);
+        OpportunityShare share = shareRepository.findByVacancyIdAndUniversityId(vacancyId, actor.getUniversityId())
+                .filter(row -> row.getStatus() == OpportunityShare.Status.SHARED).orElse(null);
+        if (share == null || !eligibilityService.isEligible(advert, share, student)) {
+            throw new NoSuchElementException("Opportunity not found.");
+        }
     }
 
     /** The file's own targeting columns against this student [§5.11]. */

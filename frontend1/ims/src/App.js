@@ -215,8 +215,10 @@ function AppRoutes() {
       <Route
         path="/university/opportunities"
         element={
-          <ProtectedRoute roles={["ADMIN", "SUPERVISOR"]}>
-            <OfferInbox />
+          <ProtectedRoute roles={["SUPERVISOR", "ADMIN"]}>
+            {user?.role === 'ADMIN'
+              ? <Navigate to="/admin/opportunities" replace />
+              : <OfferInbox />}
           </ProtectedRoute>
         }
       />
@@ -414,7 +416,5 @@ function App() {
 }
 
 export default App;
-
-
 
 

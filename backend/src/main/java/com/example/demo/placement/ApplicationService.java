@@ -63,11 +63,15 @@ public class ApplicationService {
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
     private final PlacementPipelineService placementPipelineService;
+    private final OpportunityEligibilityService eligibilityService;
+    private final OpportunityShareRepository shareRepository;
 
     public ApplicationService(ApplicationRepository applicationRepository, VacancyRepository vacancyRepository,
             StudentRepository studentRepository, UserRepository userRepository,
             NotificationService notificationService, AuditLogService auditLogService,
-            PlacementPipelineService placementPipelineService) {
+            PlacementPipelineService placementPipelineService,
+            OpportunityEligibilityService eligibilityService,
+            OpportunityShareRepository shareRepository) {
         this.applicationRepository = applicationRepository;
         this.vacancyRepository = vacancyRepository;
         this.studentRepository = studentRepository;
@@ -75,6 +79,8 @@ public class ApplicationService {
         this.notificationService = notificationService;
         this.auditLogService = auditLogService;
         this.placementPipelineService = placementPipelineService;
+        this.eligibilityService = eligibilityService;
+        this.shareRepository = shareRepository;
     }
 
     /**
@@ -98,6 +104,13 @@ public class ApplicationService {
         }
         Student student = studentRepository.findByUserId(actor.getId())
                 .orElseThrow(() -> new IllegalStateException("Your account has no student record."));
+        OpportunityShare share = student.getUniversityId() == null ? null
+                : shareRepository.findByVacancyIdAndUniversityId(vacancyId, student.getUniversityId())
+                        .filter(row -> row.getStatus() == OpportunityShare.Status.SHARED).orElse(null);
+        if (share == null || !java.util.Objects.equals(actor.getUniversityId(), student.getUniversityId())
+                || !eligibilityService.isEligible(vacancy, share, student)) {
+            throw new NoSuchElementException("Opportunity not found.");
+        }
         if (applicationRepository.findByVacancyIdAndStudentId(vacancyId, student.getId()).isPresent()) {
             throw new IllegalStateException("You have already applied to this vacancy.");
         }
