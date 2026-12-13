@@ -143,7 +143,7 @@ describe('OpportunityForm', () => {
     fill('Application email', 'apply@example.org');
     fill('Application phone', '0700333444');
     fill('Application url', 'https://example.org/apply');
-    fill(/Required attachments/, 'Transcript, national id');
+    fill(/Legacy attachment notes/, 'Transcript, national id');
     submit();
 
     await waitFor(() =>

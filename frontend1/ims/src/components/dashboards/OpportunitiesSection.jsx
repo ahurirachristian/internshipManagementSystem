@@ -7,6 +7,8 @@ import {
   fetchOpportunityDetail,
   fetchMyOpportunityReferrals,
   submitOpportunityReferral,
+  fetchApplicationTimeline,
+  API_ROOT,
 } from '../../services/api';
 import OpportunityCard from '../ui/OpportunityCard';
 import OpportunityHistory from './OpportunityHistory';
@@ -48,6 +50,11 @@ export default function OpportunitiesSection() {
   const [details, setDetails] = useState({});
   const [detailError, setDetailError] = useState('');
   const [loadingDetailId, setLoadingDetailId] = useState(null);
+  const [applyDraft, setApplyDraft] = useState(null);
+  const [packetNote, setPacketNote] = useState('');
+  const [packetAnswers, setPacketAnswers] = useState([]);
+  const [packetFiles, setPacketFiles] = useState({});
+  const [applicationTimelines, setApplicationTimelines] = useState({});
 
   const loadAll = useCallback(async function loadAll() {
     setLoading(true);
@@ -73,17 +80,50 @@ export default function OpportunitiesSection() {
   }, [loadAll]);
 
   async function handleApply(item) {
-    setApplyingId(item.id);
+    setError('');
+    try {
+      const detail = details[item.id] || await fetchOpportunityDetail(item.id);
+      setDetails((current) => ({ ...current, [item.id]: detail }));
+      const required = (detail.applicationRequiredDocuments || '').split(/\r?\n/).map((part) => part.trim()).filter(Boolean);
+      const questions = (detail.applicationQuestions || '').split(/\r?\n/).map((question) => question.trim()).filter(Boolean);
+      setApplyDraft({ item, required, questions });
+      setPacketFiles({});
+      setPacketNote('');
+      setPacketAnswers(questions.map(() => ''));
+    } catch (err) {
+      setError(err.message || 'Unable to load application requirements.');
+    }
+  }
+
+  async function submitApplication(event) {
+    event.preventDefault();
+    if (!applyDraft) return;
+    setApplyingId(applyDraft.item.id);
     setError('');
     setNotice('');
     try {
-      await applyToVacancy(item.id);
-      setNotice(`Applied for "${item.title}".`);
+      const documents = applyDraft.required.map((label) => ({ label, file: packetFiles[label] }));
+      await applyToVacancy(applyDraft.item.id, packetNote, packetAnswers, documents);
+      setNotice(`Application submitted for "${applyDraft.item.title}".`);
+      setApplyDraft(null);
       await loadAll();
     } catch (err) {
       setError(err.message || 'Unable to submit your application.');
     } finally {
       setApplyingId(null);
+    }
+  }
+
+  async function toggleApplicationTimeline(applicationId) {
+    if (applicationTimelines[applicationId]) {
+      setApplicationTimelines((current) => ({ ...current, [applicationId]: null }));
+      return;
+    }
+    try {
+      const rows = await fetchApplicationTimeline(applicationId);
+      setApplicationTimelines((current) => ({ ...current, [applicationId]: rows }));
+    } catch (err) {
+      setError(err.message || 'Unable to load application history.');
     }
   }
 
@@ -136,6 +176,31 @@ export default function OpportunitiesSection() {
 
   return (
     <div className="space-y-6">
+      {applyDraft && (
+        <section role="dialog" aria-modal="true" aria-labelledby="application-packet-title" className="rounded-xl border border-teal-200 bg-white p-5 shadow-sm dark:bg-slate-900">
+          <h2 id="application-packet-title" className="text-lg font-bold">Apply for {applyDraft.item.title}</h2>
+          <p className="mb-4 mt-1 text-xs text-slate-500">Submit your statement and every document required by this advert. The packet is visible only to you and its authorized reviewer.</p>
+          <form onSubmit={submitApplication} className="grid gap-3">
+            <label className="text-sm font-medium">Application statement (optional)
+              <textarea maxLength={10000} value={packetNote} onChange={(event) => setPacketNote(event.target.value)} className={`${CONTROL_CLASS} mt-1 min-h-24`} />
+            </label>
+            {applyDraft.questions.map((question, index) => (
+              <label key={`${index}-${question}`} className="text-sm font-medium">{question} <span className="text-rose-600">(required)</span>
+                <textarea required maxLength={5000} value={packetAnswers[index] || ''} onChange={(event) => setPacketAnswers((current) => current.map((answer, answerIndex) => answerIndex === index ? event.target.value : answer))} className={`${CONTROL_CLASS} mt-1 min-h-20`} />
+              </label>
+            ))}
+            {applyDraft.required.length > 0 ? applyDraft.required.map((label) => (
+              <label key={label} className="text-sm font-medium">{label} <span className="text-rose-600">(required)</span>
+                <input required type="file" aria-label={label} onChange={(event) => setPacketFiles((current) => ({ ...current, [label]: event.target.files?.[0] }))} className={`${CONTROL_CLASS} mt-1`} />
+              </label>
+            )) : <p className="text-xs text-slate-500">This advert has no required document checklist.</p>}
+            <div className="flex gap-2">
+              <button disabled={applyingId === applyDraft.item.id} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{applyingId === applyDraft.item.id ? 'Submitting…' : 'Submit application'}</button>
+              <button type="button" onClick={() => setApplyDraft(null)} className="rounded-lg border px-4 py-2 text-sm">Cancel</button>
+            </div>
+          </form>
+        </section>
+      )}
       {notice && (
         <div role="status" className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2.5 text-emerald-950 text-sm">
           <CheckCircle className="w-5 h-5 text-emerald-700 shrink-0" />
@@ -206,7 +271,7 @@ export default function OpportunitiesSection() {
                         aria-label={`Apply for ${item.title}`}
                         className="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-teal-700"
                       >
-                        {alreadyApplied ? 'Applied' : applyingId === item.id ? 'Applying...' : 'Apply'}
+                        {alreadyApplied ? 'Applied' : applyingId === item.id ? 'Loading…' : 'Apply'}
                       </button>
                     </div>
                     {detailError && <p role="alert" className="mt-2 text-xs text-rose-700">{detailError}</p>}
@@ -244,6 +309,15 @@ export default function OpportunitiesSection() {
                 <span className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-300">
                   {application.status}
                 </span>
+                <div className="w-full text-xs">
+                  {application.note && <p className="mb-1 text-slate-600">Your statement: {application.note}</p>}
+                  {(application.answers || []).map((answer, index) => <p key={`${index}-${answer.question}`} className="mb-1 text-slate-600"><strong>{answer.question}</strong> {answer.answer}</p>)}
+                  {(application.documents || []).map((document) => (
+                    <a key={document.id} className="mr-3 text-teal-700 underline" href={`${API_ROOT}/api/applications/${application.id}/documents/${document.id}/download`}>{document.documentLabel}: {document.originalFileName}</a>
+                  ))}
+                  <button type="button" className="ml-2 text-teal-700 underline" onClick={() => toggleApplicationTimeline(application.id)}>{applicationTimelines[application.id] ? 'Hide history' : 'Application history'}</button>
+                  {applicationTimelines[application.id] && <ol className="mt-2 space-y-1">{applicationTimelines[application.id].map((event, index) => <li key={`${event.changedAt}-${index}`}>{event.fromStatus ? `${event.fromStatus} → ` : ''}{event.toStatus} · {event.actorRole} · {String(event.changedAt).replace('T', ' ')}{event.reason ? ` · ${event.reason}` : ''}</li>)}</ol>}
+                </div>
               </li>
             ))}
           </ul>

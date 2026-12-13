@@ -273,6 +273,14 @@ public class Vacancy {
     @Column(name = "required_attachments", columnDefinition = "TEXT")
     private String requiredAttachments;
 
+    /** Advert-specific questions; one prompt per line, each answer is required. */
+    @Column(name = "application_questions", columnDefinition = "TEXT")
+    private String applicationQuestions;
+
+    /** One enforceable required document label per line; unlike legacy free text. */
+    @Column(name = "application_required_documents", columnDefinition = "TEXT")
+    private String applicationRequiredDocuments;
+
     // --- The closed vocabularies (plan §5.6, step S1.7) ---
 
     /**
@@ -892,4 +900,12 @@ public class Vacancy {
     public void setRequiredAttachments(String requiredAttachments) {
         this.requiredAttachments = requiredAttachments;
     }
+
+    public String getApplicationQuestions() { return applicationQuestions; }
+
+    public void setApplicationQuestions(String applicationQuestions) { this.applicationQuestions = applicationQuestions; }
+
+    public String getApplicationRequiredDocuments() { return applicationRequiredDocuments; }
+
+    public void setApplicationRequiredDocuments(String applicationRequiredDocuments) { this.applicationRequiredDocuments = applicationRequiredDocuments; }
 }

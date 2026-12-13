@@ -522,12 +522,19 @@ export async function createCompanySupervisor(payload) {
 // Everything here is scoped by the server from the session: a company only
 // ever receives its own applicants, a student only their own applications.
 
-export async function applyToVacancy(vacancyId, note) {
+export async function applyToVacancy(vacancyId, note, answers = [], documents = []) {
+  const body = new FormData();
+  body.append('vacancyId', String(vacancyId));
+  if (note) body.append('note', note);
+  answers.forEach((answer) => body.append('answers', answer));
+  documents.forEach(({ label, file }) => {
+    body.append('documentLabels', label);
+    body.append('documents', file);
+  });
   const response = await fetch(`${API_ROOT}/api/applications`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ vacancyId, note }),
+    body,
   });
   return parseResponse(response);
 }
@@ -806,13 +813,18 @@ export async function fetchApplicationFunnel() {
   return parseResponse(response);
 }
 
-export async function transitionApplication(id, status) {
+export async function transitionApplication(id, status, reason) {
   const response = await fetch(`${API_ROOT}/api/applications/${id}/transition`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, reason }),
   });
+  return parseResponse(response);
+}
+
+export async function fetchApplicationTimeline(id) {
+  const response = await fetch(`${API_ROOT}/api/applications/${id}/timeline`, { credentials: 'include' });
   return parseResponse(response);
 }
 

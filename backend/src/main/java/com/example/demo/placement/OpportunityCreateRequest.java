@@ -88,5 +88,7 @@ public record OpportunityCreateRequest(
         String applicationEmail,
         String applicationPhone,
         String applicationUrl,
-        String requiredAttachments) {
+        String requiredAttachments,
+        String applicationQuestions,
+        String applicationRequiredDocuments) {
 }

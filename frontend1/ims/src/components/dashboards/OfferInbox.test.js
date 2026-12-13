@@ -125,7 +125,7 @@ describe('OfferInbox', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Accept application 91' }));
 
-    await waitFor(() => expect(transitionApplication).toHaveBeenCalledWith(91, 'ACCEPTED'));
+    await waitFor(() => expect(transitionApplication).toHaveBeenCalledWith(91, 'ACCEPTED', undefined));
     expect(await screen.findByRole('status')).toHaveTextContent(/placement offer is ready for supervisor assignment/);
     expect(screen.getByText('ACCEPTED')).toBeInTheDocument();
   });

@@ -4,10 +4,16 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Set;
+import java.util.LinkedHashSet;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.core.io.UrlResource;
 
 import com.example.demo.audit.AuditLogService;
 import com.example.demo.auth.UserEntity;
@@ -15,6 +21,9 @@ import com.example.demo.auth.UserRepository;
 import com.example.demo.notification.NotificationService;
 import com.example.demo.student.Student;
 import com.example.demo.student.StudentRepository;
+import com.example.demo.document.FileStorageService;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * PC9 (D3, part 2): the application lifecycle — submit, review, shortlist,
@@ -36,6 +45,7 @@ import com.example.demo.student.StudentRepository;
 @Service
 @Transactional
 public class ApplicationService {
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     /**
      * The complete legal-transition table. SUBMITTED is the only non-terminal
@@ -65,13 +75,19 @@ public class ApplicationService {
     private final PlacementPipelineService placementPipelineService;
     private final OpportunityEligibilityService eligibilityService;
     private final OpportunityShareRepository shareRepository;
+    private final ApplicationDocumentRepository documentRepository;
+    private final ApplicationStatusHistoryRepository historyRepository;
+    private final FileStorageService fileStorageService;
 
     public ApplicationService(ApplicationRepository applicationRepository, VacancyRepository vacancyRepository,
             StudentRepository studentRepository, UserRepository userRepository,
             NotificationService notificationService, AuditLogService auditLogService,
             PlacementPipelineService placementPipelineService,
             OpportunityEligibilityService eligibilityService,
-            OpportunityShareRepository shareRepository) {
+            OpportunityShareRepository shareRepository,
+            ApplicationDocumentRepository documentRepository,
+            ApplicationStatusHistoryRepository historyRepository,
+            FileStorageService fileStorageService) {
         this.applicationRepository = applicationRepository;
         this.vacancyRepository = vacancyRepository;
         this.studentRepository = studentRepository;
@@ -81,6 +97,9 @@ public class ApplicationService {
         this.placementPipelineService = placementPipelineService;
         this.eligibilityService = eligibilityService;
         this.shareRepository = shareRepository;
+        this.documentRepository = documentRepository;
+        this.historyRepository = historyRepository;
+        this.fileStorageService = fileStorageService;
     }
 
     /**
@@ -97,6 +116,17 @@ public class ApplicationService {
      * a question about a named state keeps that from being possible again.
      */
     public ApplicationDto apply(UserEntity actor, Long vacancyId, String note) {
+        return apply(actor, vacancyId, note, List.of(), List.of(), List.of());
+    }
+
+    /** Submit a complete packet; labels are checked against the advert's stated checklist. */
+    public ApplicationDto apply(UserEntity actor, Long vacancyId, String note,
+            List<String> labels, List<MultipartFile> files) {
+        return apply(actor, vacancyId, note, List.of(), labels, files);
+    }
+
+    public ApplicationDto apply(UserEntity actor, Long vacancyId, String note, List<String> answers,
+            List<String> labels, List<MultipartFile> files) {
         Vacancy vacancy = vacancyRepository.findById(vacancyId)
                 .orElseThrow(() -> new NoSuchElementException("Vacancy not found."));
         if (vacancy.getStatus() == null || !vacancy.getStatus().acceptsApplications()) {
@@ -115,20 +145,92 @@ public class ApplicationService {
             throw new IllegalStateException("You have already applied to this vacancy.");
         }
 
+        if (note != null && note.length() > 10000) {
+            throw new IllegalArgumentException("The application statement must be 10,000 characters or fewer.");
+        }
+        List<String> questions = applicationQuestions(vacancy);
+        List<String> submittedAnswers = answers == null ? List.of() : answers;
+        if (submittedAnswers.size() != questions.size()
+                || submittedAnswers.stream().anyMatch(answer -> answer == null || answer.isBlank() || answer.length() > 5000)) {
+            throw new IllegalArgumentException("Answer every required application question (up to 5,000 characters each).");
+        }
+        List<ApplicationAnswerItem> answerItems = new java.util.ArrayList<>();
+        for (int i = 0; i < questions.size(); i++) {
+            answerItems.add(new ApplicationAnswerItem(questions.get(i), submittedAnswers.get(i).trim()));
+        }
+        List<String> required = requiredDocumentLabels(vacancy);
+        List<String> supplied = labels == null ? List.of() : labels;
+        List<MultipartFile> submittedFiles = files == null ? List.of() : files;
+        if (supplied.size() != submittedFiles.size()) {
+            throw new IllegalArgumentException("Each uploaded file must have one document label.");
+        }
+        Set<String> expected = new LinkedHashSet<>(required);
+        Set<String> received = new LinkedHashSet<>();
+        for (int i = 0; i < supplied.size(); i++) {
+            String label = supplied.get(i) == null ? "" : supplied.get(i).trim();
+            if (!expected.contains(label) || !received.add(label)) {
+                throw new IllegalArgumentException("Uploaded document labels must match the advert checklist exactly once.");
+            }
+            MultipartFile file = submittedFiles.get(i);
+            if (file == null || file.isEmpty() || file.getSize() > OpportunityAttachmentService.MAX_FILE_SIZE_BYTES) {
+                throw new IllegalArgumentException("Each required document must be a non-empty file of 10 MB or less.");
+            }
+            validatePacketFile(file);
+        }
+        if (!received.containsAll(expected)) {
+            throw new IllegalArgumentException("Upload every required document before submitting your application.");
+        }
+
         Application application = new Application();
         application.setVacancyId(vacancy.getId());
         application.setCompanyId(vacancy.getCompanyId());
         application.setStudentId(student.getId());
+        application.setNote(note == null || note.isBlank() ? null : note.trim());
+        try {
+            application.setAnswersJson(JSON.writeValueAsString(answerItems));
+        } catch (tools.jackson.core.JacksonException ex) {
+            throw new IllegalStateException("Could not save application answers.", ex);
+        }
         Application saved = applicationRepository.save(application);
 
-        notifyReviewer(saved, vacancy, student, note);
-        auditLogService.log(actor.getUsername(), actor.getRole().name(), "APPLICATION_SUBMITTED", "Application",
-                "Application " + saved.getId() + " submitted for vacancy " + vacancy.getId(), null);
+        List<String> storedFiles = new java.util.ArrayList<>();
+        try {
+            for (int i = 0; i < submittedFiles.size(); i++) {
+                MultipartFile file = submittedFiles.get(i);
+                String stored = fileStorageService.storeFile(file);
+                storedFiles.add(stored);
+                ApplicationDocument document = new ApplicationDocument();
+                document.setApplicationId(saved.getId());
+                document.setDocumentLabel(supplied.get(i).trim());
+                document.setFileName(stored);
+                document.setOriginalFileName(file.getOriginalFilename() == null ? "document" : file.getOriginalFilename());
+                document.setContentType(file.getContentType() == null ? "application/octet-stream" : file.getContentType());
+                document.setFileSize(file.getSize());
+                documentRepository.save(document);
+            }
+            recordHistory(saved, null, Application.Status.SUBMITTED, actor, null);
+        } catch (RuntimeException ex) {
+            storedFiles.forEach(fileStorageService::deleteFile);
+            throw ex;
+        }
+
+        try {
+            notifyReviewer(saved, vacancy, student);
+            auditLogService.log(actor.getUsername(), actor.getRole().name(), "APPLICATION_SUBMITTED", "Application",
+                    "Application " + saved.getId() + " submitted for vacancy " + vacancy.getId(), null);
+        } catch (RuntimeException ex) {
+            storedFiles.forEach(fileStorageService::deleteFile);
+            throw ex;
+        }
         return toDto(saved, vacancy, student);
     }
 
     /** PC9: one transition, guarded by scope first, then the closed map. */
     public ApplicationDto transition(UserEntity actor, Long applicationId, Application.Status target) {
+        return transition(actor, applicationId, target, null);
+    }
+
+    public ApplicationDto transition(UserEntity actor, Long applicationId, Application.Status target, String reason) {
         Application application = requireInScope(actor, applicationId);
         Application.Status current = application.getStatus();
         if (!ALLOWED.get(current).contains(target)) {
@@ -147,11 +249,18 @@ public class ApplicationService {
         } else if (target == Application.Status.WITHDRAWN) {
             throw new AccessDeniedException("Only the applicant can withdraw an application.");
         }
+        if ((target == Application.Status.REJECTED) && (reason == null || reason.isBlank())) {
+            throw new IllegalArgumentException("A reason is required when rejecting an application.");
+        }
+        if (reason != null && reason.length() > 4000) {
+            throw new IllegalArgumentException("The decision note must be 4,000 characters or fewer.");
+        }
 
         Vacancy vacancy = vacancyRepository.findById(application.getVacancyId()).orElse(null);
         Student student = studentRepository.findById(application.getStudentId()).orElse(null);
         application.setStatus(target);
         Application saved = applicationRepository.save(application);
+        recordHistory(saved, current, target, actor, reason);
 
         if (target == Application.Status.ACCEPTED && vacancy != null && student != null) {
             placementPipelineService.createFromAcceptedApplication(actor, saved, vacancy, student);
@@ -161,6 +270,89 @@ public class ApplicationService {
         auditLogService.log(actor.getUsername(), actor.getRole().name(), "APPLICATION_STATUS", "Application",
                 "Application " + saved.getId() + ": " + current + " -> " + target, null);
         return toDto(saved, vacancy, student);
+    }
+
+    public List<ApplicationTimelineItem> timeline(UserEntity actor, Long applicationId) {
+        Application application = requireInScope(actor, applicationId);
+        return historyRepository.findByApplicationIdOrderByChangedAtAscIdAsc(application.getId()).stream()
+                .map(row -> new ApplicationTimelineItem(row.getFromStatus(), row.getToStatus(), row.getActorRole(),
+                        row.getReason(), row.getChangedAt()))
+                .toList();
+    }
+
+    public ApplicationDocumentDownload downloadDocument(UserEntity actor, Long applicationId, Long documentId)
+            throws java.net.MalformedURLException {
+        Application application = requireInScope(actor, applicationId);
+        ApplicationDocument document = documentRepository.findByIdAndApplicationId(documentId, application.getId())
+                .orElseThrow(() -> new NoSuchElementException("Application document not found."));
+        Path path = fileStorageService.loadFile(document.getFileName());
+        if (!Files.isReadable(path)) throw new NoSuchElementException("Application document not found.");
+        return new ApplicationDocumentDownload(document.getOriginalFileName(), document.getContentType(),
+                new UrlResource(path.toUri()));
+    }
+
+    private void recordHistory(Application application, Application.Status from, Application.Status to,
+            UserEntity actor, String reason) {
+        ApplicationStatusHistory event = new ApplicationStatusHistory();
+        event.setApplicationId(application.getId());
+        event.setFromStatus(from == null ? null : from.name());
+        event.setToStatus(to.name());
+        event.setActorUserId(actor.getId());
+        event.setActorRole(actor.getRole().name());
+        event.setReason(reason == null || reason.isBlank() ? null : reason.trim());
+        historyRepository.save(event);
+    }
+
+    private List<String> requiredDocumentLabels(Vacancy vacancy) {
+        String legacyNotes = vacancy.getRequiredAttachments();
+        String raw = vacancy.getApplicationRequiredDocuments();
+        if ((raw == null || raw.isBlank()) && legacyNotes != null && !legacyNotes.isBlank()) {
+            throw new IllegalStateException("This advert has unstructured document notes. Its publisher must configure the required document checklist before students can apply.");
+        }
+        if (raw == null || raw.isBlank()) return List.of();
+        List<String> labels = java.util.Arrays.stream(raw.split("\\r?\\n"))
+                .map(String::trim).filter(label -> !label.isEmpty()).toList();
+        if (labels.size() > 20 || labels.stream().anyMatch(label -> label.length() > 200)
+                || labels.stream().distinct().count() != labels.size()) {
+            throw new IllegalStateException("The advert document checklist exceeds the supported limit.");
+        }
+        return labels;
+    }
+
+    private List<String> applicationQuestions(Vacancy vacancy) {
+        String raw = vacancy.getApplicationQuestions();
+        if (raw == null || raw.isBlank()) return List.of();
+        List<String> prompts = java.util.Arrays.stream(raw.split("\\r?\\n"))
+                .map(String::trim).filter(prompt -> !prompt.isEmpty()).toList();
+        if (prompts.size() > 20 || prompts.stream().anyMatch(prompt -> prompt.length() > 1000)) {
+            throw new IllegalStateException("The advert application questions exceed the supported limit.");
+        }
+        return prompts;
+    }
+
+    private void validatePacketFile(MultipartFile file) {
+        String name = file.getOriginalFilename();
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("Every document needs a file name.");
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        int dot = lower.lastIndexOf('.');
+        String extension = dot < 0 ? "" : lower.substring(dot + 1);
+        if (!Set.of("pdf", "doc", "docx", "png", "jpg", "jpeg", "txt").contains(extension)) {
+            throw new IllegalArgumentException("Allowed application documents are PDF, DOC, DOCX, PNG, JPG, JPEG, and TXT.");
+        }
+        String type = file.getContentType();
+        if (type == null || type.isBlank() || "application/octet-stream".equalsIgnoreCase(type)) return;
+        Set<String> allowed = switch (extension) {
+            case "pdf" -> Set.of("application/pdf");
+            case "doc" -> Set.of("application/msword", "application/octet-stream");
+            case "docx" -> Set.of("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/zip", "application/octet-stream");
+            case "png" -> Set.of("image/png");
+            case "jpg", "jpeg" -> Set.of("image/jpeg");
+            case "txt" -> Set.of("text/plain");
+            default -> Set.of();
+        };
+        if (!allowed.contains(type.toLowerCase(java.util.Locale.ROOT))) {
+            throw new IllegalArgumentException("Application document content type does not match its extension.");
+        }
     }
 
     /** Scoped applicant list: admin → all, company → own, student → own. */
@@ -288,10 +480,23 @@ public class ApplicationService {
                 student != null ? student.getStudentNumber() : null,
                 student != null ? student.getRegistrationNumber() : null,
                 student != null ? student.getDegreeProgram() : null,
-                email);
+                email,
+                application.getNote(),
+                parseAnswers(application.getAnswersJson()),
+                documentRepository.findByApplicationIdOrderByUploadedAtAscIdAsc(application.getId()).stream()
+                        .map(ApplicationDocumentItem::from).toList());
     }
 
-    private void notifyReviewer(Application saved, Vacancy vacancy, Student student, String note) {
+    private List<ApplicationAnswerItem> parseAnswers(String json) {
+        if (json == null || json.isBlank()) return List.of();
+        try {
+            return JSON.readValue(json, new TypeReference<List<ApplicationAnswerItem>>() { });
+        } catch (tools.jackson.core.JacksonException ex) {
+            throw new IllegalStateException("Stored application answers could not be read.", ex);
+        }
+    }
+
+    private void notifyReviewer(Application saved, Vacancy vacancy, Student student) {
         List<Long> recipients;
         String link;
         if (saved.getCompanyId() != null) {
@@ -309,8 +514,7 @@ public class ApplicationService {
             link = "/university/opportunities";
         }
         String studentName = student.getFirstName() + " " + student.getLastName();
-        String body = studentName + " applied for \"" + vacancyTitle(vacancy) + "\"."
-                + (note != null && !note.isBlank() ? " Note: " + note.trim() : "");
+        String body = studentName + " applied for \"" + vacancyTitle(vacancy) + "\".";
         notificationService.notify(recipients, "APPLICATION_SUBMITTED", "New application received", body,
                 link);
     }

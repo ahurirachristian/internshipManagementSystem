@@ -40,6 +40,8 @@ import {
   closeOpportunityShare,
   fetchSharedOpportunities,
   fetchOpportunityDetail,
+  API_ROOT,
+  fetchApplicationTimeline,
 } from '../../services/api';
 
 const STATUS_STYLES = {
@@ -79,6 +81,7 @@ export default function OfferInbox() {
   const [items, setItems] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [applicationTimelines, setApplicationTimelines] = useState({});
   const [shares, setShares] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -140,11 +143,11 @@ export default function OfferInbox() {
     }
   }
 
-  async function updateApplication(application, status) {
+  async function updateApplication(application, status, reason) {
     setSubmitting(true);
     setError('');
     try {
-      const updated = await transitionApplication(application.id, status);
+      const updated = await transitionApplication(application.id, status, reason);
       setApplications((previous) => previous.map((row) =>
         row.id === application.id ? { ...row, ...updated } : row));
       setNotice(status === 'ACCEPTED'
@@ -154,6 +157,19 @@ export default function OfferInbox() {
       setError(err.message || 'Unable to update the application.');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function toggleApplicationTimeline(applicationId) {
+    if (applicationTimelines[applicationId]) {
+      setApplicationTimelines((current) => ({ ...current, [applicationId]: null }));
+      return;
+    }
+    try {
+      const rows = await fetchApplicationTimeline(applicationId);
+      setApplicationTimelines((current) => ({ ...current, [applicationId]: rows }));
+    } catch (err) {
+      setError(err.message || 'Unable to load application history.');
     }
   }
 
@@ -503,6 +519,13 @@ export default function OfferInbox() {
                         <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">{application.firstName} {application.lastName} · {application.studentNumber || application.registrationNumber || 'Student number unavailable'} · {application.degreeProgram || 'Programme unavailable'}</p>
                         {application.email && <p className="text-xs text-slate-500 mt-1">{application.email}</p>}
                         <span className="inline-flex mt-2 px-2 py-0.5 rounded-full border text-[10px] font-bold">{application.status}</span>
+                        {application.note && <p className="mt-2 max-w-xl whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-300">Application statement: {application.note}</p>}
+                        {(application.answers || []).map((answer, index) => <p key={`${index}-${answer.question}`} className="mt-1 max-w-xl whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-300"><strong>{answer.question}</strong> {answer.answer}</p>)}
+                        {(application.documents || []).map((document) => (
+                          <p key={document.id} className="mt-1 text-xs"><a className="text-teal-700 underline" href={`${API_ROOT}/api/applications/${application.id}/documents/${document.id}/download`}>{document.documentLabel}: {document.originalFileName}</a></p>
+                        ))}
+                        <button type="button" className="mt-1 block text-xs text-teal-700 underline" onClick={() => toggleApplicationTimeline(application.id)}>{applicationTimelines[application.id] ? 'Hide application history' : 'Application history'}</button>
+                        {applicationTimelines[application.id] && <ol className="mt-1 space-y-1 text-[11px]">{applicationTimelines[application.id].map((event, index) => <li key={`${event.changedAt}-${index}`}>{event.fromStatus ? `${event.fromStatus} → ` : ''}{event.toStatus} · {event.actorRole} · {String(event.changedAt).replace('T', ' ')}{event.reason ? ` · ${event.reason}` : ''}</li>)}</ol>}
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {transitions.map((status) => (
@@ -510,7 +533,12 @@ export default function OfferInbox() {
                             key={status}
                             type="button"
                             disabled={submitting}
-                            onClick={() => updateApplication(application, status)}
+                            onClick={() => {
+                              const reason = status === 'REJECTED'
+                                ? window.prompt('Enter the reason for rejecting this application:')
+                                : undefined;
+                              if (status !== 'REJECTED' || (reason && reason.trim())) updateApplication(application, status, reason);
+                            }}
                             aria-label={`${status === 'REVIEWING' ? 'Start review' : status === 'SHORTLISTED' ? 'Shortlist' : status === 'ACCEPTED' ? 'Accept' : 'Reject'} application ${application.id}`}
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold text-white disabled:opacity-50 ${status === 'REJECTED' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-teal-700 hover:bg-teal-800'}`}
                           >

@@ -330,7 +330,9 @@ public class OpportunityService {
                 || !Objects.equals(advert.getApplicationEmail(), request.applicationEmail())
                 || !Objects.equals(advert.getApplicationPhone(), request.applicationPhone())
                 || !Objects.equals(advert.getApplicationUrl(), request.applicationUrl())
-                || !Objects.equals(advert.getRequiredAttachments(), request.requiredAttachments());
+                || !Objects.equals(advert.getRequiredAttachments(), request.requiredAttachments())
+                || !Objects.equals(advert.getApplicationQuestions(), request.applicationQuestions())
+                || !Objects.equals(advert.getApplicationRequiredDocuments(), request.applicationRequiredDocuments());
     }
 
     private boolean sameDecimal(java.math.BigDecimal left, java.math.BigDecimal right) {
@@ -804,7 +806,8 @@ public class OpportunityService {
                 advert.getStipendPeriod(), advert.getEligibilityNotes(), advert.getContactPersonName(),
                 advert.getContactRole(), advert.getContactEmail(), advert.getContactPhone(),
                 advert.getApplicationInstructions(), advert.getApplicationEmail(), advert.getApplicationPhone(),
-                advert.getApplicationUrl(), advert.getRequiredAttachments(),
+                advert.getApplicationUrl(), advert.getRequiredAttachments(), advert.getApplicationQuestions(),
+                advert.getApplicationRequiredDocuments(),
                 attachmentService.list(actor, advert.getId()));
     }
 
@@ -1104,6 +1107,8 @@ public class OpportunityService {
         advert.setApplicationPhone(request.applicationPhone());
         advert.setApplicationUrl(request.applicationUrl());
         advert.setRequiredAttachments(request.requiredAttachments());
+        advert.setApplicationQuestions(request.applicationQuestions());
+        advert.setApplicationRequiredDocuments(request.applicationRequiredDocuments());
     }
 
     private List<Long> superAdminIds() {

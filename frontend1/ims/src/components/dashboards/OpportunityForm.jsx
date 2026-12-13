@@ -37,7 +37,7 @@ const TEXT_FIELDS = [
   'targetYearOfStudy', 'targetDegreeLevels', 'eligibilityNotes',
   'contactPersonName', 'contactRole', 'contactEmail', 'contactPhone',
   'applicationInstructions', 'applicationEmail', 'applicationPhone',
-  'applicationUrl', 'requiredAttachments',
+  'applicationUrl', 'requiredAttachments', 'applicationQuestions', 'applicationRequiredDocuments',
 ];
 
 const NUMBER_FIELDS = ['durationWeeks', 'stipendAmount', 'minCgpa', 'slots'];
@@ -451,8 +451,14 @@ export default function OpportunityForm({ initialOpportunity = null, onSaved, de
         <Field label="Application url">
           <input className={CONTROL_CLASS} value={form.applicationUrl} onChange={set('applicationUrl')} maxLength={500} />
         </Field>
-        <Field label="Required attachments" hint="A note about what the applicant must attach — files themselves are added after submission.">
+        <Field label="Legacy attachment notes" hint="Older free-text notes are retained for reference. Convert required files into the structured checklist below, then clear these notes.">
           <textarea className={CONTROL_CLASS} rows={3} value={form.requiredAttachments} onChange={set('requiredAttachments')} />
+        </Field>
+        <Field label="Required application documents" hint="Enter one document label per line. Students must upload one file for every label before submitting.">
+          <textarea className={CONTROL_CLASS} rows={3} placeholder="CV&#10;Academic transcript" value={form.applicationRequiredDocuments} onChange={set('applicationRequiredDocuments')} />
+        </Field>
+        <Field label="Application questions" hint="Optional advert-specific questions. Put one required question on each line; every listed question will be answered in the application.">
+          <textarea className={CONTROL_CLASS} rows={4} placeholder="Why are you interested in this placement?&#10;When can you start?" value={form.applicationQuestions} onChange={set('applicationQuestions')} />
         </Field>
         <Field label="Supporting evidence" hint="Optional supporting files. PDF, DOC, DOCX, PNG, JPG, JPEG, or TXT; maximum 10 MB each. External and referred offers should include source evidence.">
           <input

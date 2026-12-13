@@ -25,5 +25,8 @@ public record ApplicationDto(
         String studentNumber,
         String registrationNumber,
         String degreeProgram,
-        String email) {
+        String email,
+        String note,
+        java.util.List<ApplicationAnswerItem> answers,
+        java.util.List<ApplicationDocumentItem> documents) {
 }

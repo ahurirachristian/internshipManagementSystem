@@ -64,6 +64,7 @@ describe('OpportunitiesSection', () => {
     jest.clearAllMocks();
     fetchApplications.mockResolvedValue([]);
     fetchMyOpportunityReferrals.mockResolvedValue([]);
+    fetchOpportunityDetail.mockResolvedValue({ requiredAttachments: '' });
   });
 
   test('renders the scoped feed returned by the opportunity endpoint', async () => {
@@ -88,9 +89,10 @@ describe('OpportunitiesSection', () => {
     render(<OpportunitiesSection />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Apply for Frontend intern' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit application' }));
 
-    expect(await screen.findByText('Applied for "Frontend intern".')).toBeInTheDocument();
-    expect(applyToVacancy).toHaveBeenCalledWith(4);
+    expect(await screen.findByText('Application submitted for "Frontend intern".')).toBeInTheDocument();
+    expect(applyToVacancy).toHaveBeenCalledWith(4, '', [], []);
     // The feed is reloaded so `applied` comes back from the server, not from hope.
     expect(fetchOpportunityFeed).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('button', { name: 'Apply for Frontend intern' })).toBeDisabled();

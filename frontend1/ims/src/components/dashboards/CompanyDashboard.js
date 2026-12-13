@@ -26,6 +26,8 @@ import {
   fetchApplications,
   fetchPlacementTimeline,
   transitionApplication,
+  fetchApplicationTimeline,
+  API_ROOT,
 } from '../../services/api';
 import {
   Building2,
@@ -226,6 +228,7 @@ export default function CompanyDashboard() {  const { user } = useAuth();
   const [lookupResult, setLookupResult] = useState(null);
   const [offerNote, setOfferNote] = useState('');
   const [applications, setApplications] = useState([]);
+  const [applicationTimelines, setApplicationTimelines] = useState({});
   const [timeline, setTimeline] = useState(null);
   const [timelineError, setTimelineError] = useState('');
   const [timelineLoading, setTimelineLoading] = useState(true);
@@ -414,12 +417,30 @@ export default function CompanyDashboard() {  const { user } = useAuth();
   async function handleTransition(applicationId, status) {
     setError('');
     setNotice('');
+    const reason = status === 'REJECTED'
+      ? window.prompt('Enter the reason for rejecting this application:')
+      : undefined;
+    if (status === 'REJECTED' && (!reason || !reason.trim())) return;
     try {
-      await transitionApplication(applicationId, status);
+      if (reason === undefined) await transitionApplication(applicationId, status);
+      else await transitionApplication(applicationId, status, reason.trim());
       setNotice(`Application marked ${status.toLowerCase()}.`);
       await loadApplications();
     } catch (err) {
       setError(err.message || 'Unable to update this application.');
+    }
+  }
+
+  async function toggleApplicationTimeline(applicationId) {
+    if (applicationTimelines[applicationId]) {
+      setApplicationTimelines((current) => ({ ...current, [applicationId]: null }));
+      return;
+    }
+    try {
+      const rows = await fetchApplicationTimeline(applicationId);
+      setApplicationTimelines((current) => ({ ...current, [applicationId]: rows }));
+    } catch (err) {
+      setApplicationsError(err.message || 'Unable to load application history.');
     }
   }
 
@@ -885,6 +906,11 @@ export default function CompanyDashboard() {  const { user } = useAuth();
                       <div className="text-[11px] text-slate-500 dark:text-slate-400">
                         {application.email || '—'}
                       </div>
+                      {application.note && <div className="mt-1 max-w-64 whitespace-pre-wrap text-[11px] text-slate-600 dark:text-slate-300">Statement: {application.note}</div>}
+                      {(application.answers || []).map((answer, index) => <div key={`${index}-${answer.question}`} className="mt-1 max-w-64 whitespace-pre-wrap text-[11px] text-slate-600 dark:text-slate-300"><strong>{answer.question}</strong> {answer.answer}</div>)}
+                      {(application.documents || []).map((document) => <a key={document.id} className="mt-1 block text-[11px] text-teal-700 underline" href={`${API_ROOT}/api/applications/${application.id}/documents/${document.id}/download`}>{document.documentLabel}: {document.originalFileName}</a>)}
+                      <button type="button" className="mt-1 block text-[11px] text-teal-700 underline" onClick={() => toggleApplicationTimeline(application.id)}>{applicationTimelines[application.id] ? 'Hide history' : 'Application history'}</button>
+                      {applicationTimelines[application.id] && <ol className="mt-1 max-w-64 space-y-1 text-[10px]">{applicationTimelines[application.id].map((event, index) => <li key={`${event.changedAt}-${index}`}>{event.fromStatus ? `${event.fromStatus} → ` : ''}{event.toStatus} · {event.actorRole} · {String(event.changedAt).replace('T', ' ')}{event.reason ? ` · ${event.reason}` : ''}</li>)}</ol>}
                     </td>
                     <td className="px-5 py-3 text-xs text-slate-700 dark:text-slate-300">
                       {application.studentNumber || '—'}

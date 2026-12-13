@@ -264,15 +264,16 @@ describe('CompanyDashboard applications (PC9)', () => {
     expect(screen.queryByRole('button', { name: 'Review' })).not.toBeInTheDocument();
   });
 
-  it('offers no action at all once terminal', async () => {
+  it('offers no decision action once terminal while keeping history available', async () => {
     await openApplications([
       { id: 3, status: 'ACCEPTED', firstName: 'C', lastName: 'Three', vacancyTitle: 'V' },
       { id: 4, status: 'REJECTED', firstName: 'D', lastName: 'Four', vacancyTitle: 'V' },
       { id: 5, status: 'WITHDRAWN', firstName: 'E', lastName: 'Five', vacancyTitle: 'V' },
     ]);
 
-    // Terminal rows must not offer a way back in; the server would 409 anyway.
-    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    // Terminal rows must not offer a decision action; audit history stays readable.
+    expect(screen.queryAllByRole('button', { name: /Review|Shortlist|Accept|Reject/ })).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: 'Application history' })).toHaveLength(3);
     expect(screen.getByText('Accepted')).toBeInTheDocument();
     expect(screen.getByText('Rejected')).toBeInTheDocument();
     expect(screen.getByText('Withdrawn')).toBeInTheDocument();

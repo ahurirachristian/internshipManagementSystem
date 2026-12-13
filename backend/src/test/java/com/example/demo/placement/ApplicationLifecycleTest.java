@@ -20,6 +20,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.mock.web.MockMultipartFile;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.demo.audit.AuditLogRepository;
@@ -29,6 +31,7 @@ import com.example.demo.auth.UserRepository;
 import com.example.demo.company.Company;
 import com.example.demo.company.CompanyRepository;
 import com.example.demo.notification.NotificationRepository;
+import com.example.demo.document.FileStorageService;
 import com.example.demo.student.Student;
 import com.example.demo.student.StudentRepository;
 import com.jayway.jsonpath.JsonPath;
@@ -85,6 +88,12 @@ class ApplicationLifecycleTest {
 
     @Autowired
     private AuditLogRepository auditLogRepository;
+
+    @Autowired
+    private ApplicationDocumentRepository applicationDocumentRepository;
+
+    @Autowired
+    private FileStorageService fileStorageService;
 
     private String suffix() {
         return Long.toString(System.nanoTime());
@@ -685,6 +694,58 @@ class ApplicationLifecycleTest {
 
         assertThat(applicationRepository.findAll())
                 .allMatch(a -> a.getCreatedAt() != null);
+    }
+
+    @Test
+    void packetRequiresAdvertQuestionsAndDocumentsThenPersistsPrivateHistory() throws Exception {
+        Long companyId = createCompany("Packet Co " + suffix());
+        Vacancy vacancy = openVacancy(companyId, "Packet Engineer");
+        vacancy.setApplicationQuestions("Why this role?\nWhen can you start?");
+        vacancy.setApplicationRequiredDocuments("CV\nTranscript");
+        vacancyRepository.save(vacancy);
+        Student student = createStudent();
+        RequestPostProcessor applicant = asThisStudent(student);
+
+        mockMvc.perform(multipart("/api/applications")
+                        .file(new MockMultipartFile("documents", "cv.pdf", "application/pdf", "cv".getBytes()))
+                        .param("vacancyId", vacancy.getId().toString())
+                        .param("note", "Motivation")
+                        .param("answers", "I want to learn.")
+                        .with(applicant))
+                .andExpect(status().isBadRequest());
+        assertThat(applicationRepository.findByVacancyIdAndStudentId(vacancy.getId(), student.getId())).isEmpty();
+
+        MvcResult submitted = mockMvc.perform(multipart("/api/applications")
+                        .file(new MockMultipartFile("documents", "cv.pdf", "application/pdf", "cv".getBytes()))
+                        .file(new MockMultipartFile("documents", "transcript.pdf", "application/pdf", "transcript".getBytes()))
+                        .param("documentLabels", "CV", "Transcript")
+                        .param("vacancyId", vacancy.getId().toString())
+                        .param("note", "Motivation")
+                        .param("answers", "I want to learn.", "I can start in June.")
+                        .with(applicant))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.note").value("Motivation"))
+                .andExpect(jsonPath("$.answers.length()").value(2))
+                .andExpect(jsonPath("$.documents.length()").value(2))
+                .andReturn();
+        long applicationId = readId(submitted);
+
+        mockMvc.perform(get("/api/applications/{id}/timeline", applicationId).with(applicant))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].toStatus").value("SUBMITTED"));
+        transition(asCompany(companyId), applicationId, "REVIEWING");
+        mockMvc.perform(get("/api/applications/{id}/timeline", applicationId).with(applicant))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[1].fromStatus").value("SUBMITTED"))
+                .andExpect(jsonPath("$[1].toStatus").value("REVIEWING"));
+
+        mockMvc.perform(get("/api/applications/{id}/documents/{documentId}/download", applicationId,
+                        JsonPath.<Integer>read(body(submitted), "$.documents[0].id"))
+                        .with(asCompany(createCompany("Rival Packet Co " + suffix()))))
+                .andExpect(status().isNotFound());
+        applicationDocumentRepository.findByApplicationIdOrderByUploadedAtAscIdAsc(applicationId)
+                .forEach(document -> fileStorageService.deleteFile(document.getFileName()));
     }
 
     @Test

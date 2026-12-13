@@ -16,6 +16,7 @@ public record OpportunityDetail(
         Boolean isPaid, BigDecimal stipendAmount, String stipendCurrency, String stipendPeriod,
         String eligibilityNotes, String contactPersonName, String contactRole, String contactEmail,
         String contactPhone, String applicationInstructions, String applicationEmail,
-        String applicationPhone, String applicationUrl, String requiredAttachments,
+        String applicationPhone, String applicationUrl, String requiredAttachments, String applicationQuestions,
+        String applicationRequiredDocuments,
         List<OpportunityAttachmentItem> attachments) {
 }

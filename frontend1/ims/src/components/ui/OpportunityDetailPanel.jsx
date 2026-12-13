@@ -22,6 +22,8 @@ export default function OpportunityDetailPanel({ detail }) {
       {detail.safetyOrientationRequired && <p className="text-xs font-semibold text-amber-800">Site safety orientation is required.</p>}
       {sections.map(([label, value]) => <div key={label}><h4 className="text-xs font-bold">{label}</h4><p className="whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-300">{value}</p></div>)}
       {detail.requiredAttachments && <p className="text-xs"><strong>Requested documents:</strong> {detail.requiredAttachments}</p>}
+      {detail.applicationRequiredDocuments && <div className="text-xs"><strong>Required uploads:</strong><ul className="ml-5 list-disc">{detail.applicationRequiredDocuments.split(/\r?\n/).map((label, index) => label.trim() && <li key={`${index}-${label}`}>{label.trim()}</li>)}</ul></div>}
+      {detail.applicationQuestions && <div className="text-xs"><strong>Application questions:</strong><ol className="ml-5 list-decimal">{detail.applicationQuestions.split(/\r?\n/).filter(Boolean).map((question, index) => <li key={`${index}-${question}`}>{question}</li>)}</ol></div>}
       {contacts.length > 0 && <div><h4 className="text-xs font-bold">Contact and application</h4><p className="text-xs text-slate-600 dark:text-slate-300">{contacts.join(' · ')}</p></div>}
       {detail.attachments?.length > 0 && <div><h4 className="text-xs font-bold">Advert files</h4><ul className="mt-1 space-y-1">{detail.attachments.map((file) => <li key={file.id}><a className="text-xs text-teal-700 underline" href={`${API_ROOT}/api/opportunities/${file.id}/download`} target="_blank" rel="noreferrer">{file.originalFileName}</a></li>)}</ul></div>}
     </section>

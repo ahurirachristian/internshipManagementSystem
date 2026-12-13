@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 
@@ -70,6 +71,14 @@ public class Application {
     @Column(name = "created_at")
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    /** Student's application statement, retained as part of the submitted packet. */
+    @Column(name = "note", columnDefinition = "TEXT")
+    private String note;
+
+    @Lob
+    @Column(name = "answers_json")
+    private String answersJson;
+
     public Application() {
     }
 
@@ -120,4 +129,10 @@ public class Application {
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
+
+    public String getNote() { return note; }
+
+    public void setNote(String note) { this.note = note; }
+    public String getAnswersJson() { return answersJson; }
+    public void setAnswersJson(String answersJson) { this.answersJson = answersJson; }
 }

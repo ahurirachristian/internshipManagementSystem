@@ -3,6 +3,7 @@ package com.example.demo.placement;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +15,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.core.io.Resource;
 
 import com.example.demo.auth.UserEntity;
 import com.example.demo.auth.UserRepository;
@@ -50,7 +57,7 @@ public class ApplicationController {
     }
 
     /** PC9: a student applies — body carries the vacancy id and an optional note. */
-    @PostMapping
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasAuthority('STUDENT')")
     public ResponseEntity<?> apply(@RequestBody Map<String, Object> body, Principal principal) {
         UserEntity actor = requireActor(principal);
@@ -65,7 +72,25 @@ public class ApplicationController {
             return ResponseEntity.badRequest().body(Map.of("error", "Unknown vacancy: " + vacancyId));
         }
         String note = body.get("note") == null ? null : body.get("note").toString();
-        ApplicationDto created = applicationService.apply(actor, id, note);
+        List<String> answers = body.get("answers") instanceof List<?> values
+                ? values.stream().map(value -> value == null ? "" : value.toString()).toList()
+                : List.of();
+        ApplicationDto created = applicationService.apply(actor, id, note, answers, List.of(), List.of());
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    /** Multipart packet submission; document labels must match advert requirements. */
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('STUDENT')")
+    public ResponseEntity<?> applyPacket(@RequestParam("vacancyId") long vacancyId,
+            @RequestParam(value = "note", required = false) String note,
+            @RequestParam(value = "answers", required = false) ArrayList<String> answers,
+            @RequestParam(value = "documentLabels", required = false) ArrayList<String> labels,
+            @RequestPart(value = "documents", required = false) ArrayList<MultipartFile> files,
+            Principal principal) {
+        ApplicationDto created = applicationService.apply(requireActor(principal), vacancyId, note,
+                answers == null ? List.of() : answers, labels == null ? List.of() : labels,
+                files == null ? List.of() : files);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
@@ -95,6 +120,23 @@ public class ApplicationController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    @GetMapping("/{id}/timeline")
+    public List<ApplicationTimelineItem> timeline(@PathVariable Long id, Principal principal) {
+        return applicationService.timeline(requireActor(principal), id);
+    }
+
+    @GetMapping("/{id}/documents/{documentId}/download")
+    public ResponseEntity<Resource> downloadDocument(@PathVariable Long id, @PathVariable Long documentId,
+            Principal principal) throws java.net.MalformedURLException {
+        ApplicationDocumentDownload download = applicationService.downloadDocument(requireActor(principal), id, documentId);
+        return ResponseEntity.ok()
+                .contentType(parseContentType(download.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        org.springframework.http.ContentDisposition.attachment()
+                                .filename(download.originalFileName(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
+                .body(download.resource());
+    }
+
     /**
      * PC9: one lifecycle transition. Scope is enforced inside the service
      * (404 for a row outside it — L7, no probing oracle); the closed map
@@ -116,7 +158,12 @@ public class ApplicationController {
         }
         // Scope (404) and the closed transition map (409) are enforced in the
         // service and mapped by GlobalExceptionHandler.
-        return ResponseEntity.ok(applicationService.transition(actor, id, status));
+        return ResponseEntity.ok(applicationService.transition(actor, id, status, body.get("reason")));
+    }
+
+    private MediaType parseContentType(String value) {
+        try { return MediaType.parseMediaType(value); }
+        catch (RuntimeException ex) { return MediaType.APPLICATION_OCTET_STREAM; }
     }
 
     private UserEntity requireActor(Principal principal) {
