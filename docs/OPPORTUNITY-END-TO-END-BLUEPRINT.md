@@ -300,7 +300,7 @@ The previous local database is unrecoverable because its OS data was not preserv
 
 **Complete when:** the correct target-engine restored-copy rehearsal and production migration have recorded results; expected schema/data invariants hold; credentials are externalized and rotated; smoke walkthrough succeeds; and an actionable rollback/recovery procedure is recorded. If no verified source backup exists, preparation may continue but database rollout remains gated and Step 10 is incomplete.
 
-**Local preparation (2026-12-14):** password fallbacks have been removed from the active Spring configuration; the capacity-history migration is repeat-safe; and all seven opportunity migrations passed twice on a temporary copy of the empty Phase 0 MariaDB 11.8.6 database. Full backend/frontend suites and frontend build pass. This fixture is not a restored project database and does not establish Oracle MySQL compatibility. The original project database was not preserved, so target database restoration and rollout remain open.
+**Local preparation (2026-12-14):** password fallbacks have been removed from the active Spring configuration; the capacity-history migration is repeat-safe; and all seven opportunity migrations were applied twice to a restored, isolated copy of the current Phase 0 MariaDB 11.8.6 backup, then applied once to the local development database. The local DB backup restored with its 33-table, zero-workflow-row baseline; after migration it has 37 tables and Hibernate `ddl-auto=validate` startup passes. The original pre-OS database was not preserved. The deployment target engine is still unconfirmed, so this local MariaDB work does not establish Oracle MySQL/production compatibility or complete Step 10.
 
 ### Cross-step gates and decisions
 

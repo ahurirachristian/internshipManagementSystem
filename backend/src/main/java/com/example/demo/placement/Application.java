@@ -7,7 +7,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 
@@ -75,8 +74,7 @@ public class Application {
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 
-    @Lob
-    @Column(name = "answers_json")
+    @Column(name = "answers_json", columnDefinition = "LONGTEXT")
     private String answersJson;
 
     public Application() {
