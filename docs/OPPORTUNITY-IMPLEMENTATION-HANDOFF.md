@@ -49,11 +49,19 @@ Local verification now passes: all 663 backend tests across 74 suites; all 225 f
 
 The production target-engine rehearsal, production migration, credential rotation, and post-deployment verification remain open; Step 10 is not complete. The empty Phase 0 database cannot substitute for the lost pre-OS database or a production backup. The private local backup and verified restore now protect the current local database state.
 
+### Step 10 release hardening and exact boundary (2026-12-14)
+
+The MySQL Spring profile now uses `spring.jpa.hibernate.ddl-auto=validate` and disables SQL statement logging. Application startup therefore checks the deployed schema instead of silently issuing Hibernate schema updates; apply reviewed SQL migrations before starting the new application version. The active configuration requires database credentials from environment or an ignored local env file, with no repository fallback password.
+
+The repository contains no deployment manifest/workflow or production database URL. The only reachable database in this session is the isolated development MariaDB 11.8.6 on loopback port `3307`; the MySQL profile/driver alone does not establish that a deployment uses Oracle MySQL or MariaDB. The verified backup and restored-copy rehearsal described above cover the fresh local Phase 0 database only. The earlier OS database is lost, and the tracked `backup.sql` is explicitly not a valid recovery source.
+
+After the app was started to verify the new validation-only profile, its existing first-start seeders populated the previously empty local database. Current sampled counts are 7 users, 50 universities, 3 vacancies, 0 applications, 3 placements, and 0 notification outbox deliveries. A new mode-`0600` local backup at `/home/nuera/.local/share/ims-phase0-mariadb/backups/phase10-post-startup-seed-20261214.sql` (SHA-256 `ae1e0c39e1104fe907200303401a73dcfcdd0082189ff1e329f9e90d74b49cab`) was restored into an isolated temporary schema. The restore had all 37 tables and matching sampled counts; the application then started successfully against that restored copy with `ddl-auto=validate`. The temporary schema and its temporary app-user grant were removed afterward. This is local MariaDB restore evidence, not an Oracle MySQL or production rehearsal.
+
+**Step 10 status: local migration rehearsal, local backup/restore, local migration application, Hibernate schema validation, automated suites, and frontend build are complete. Release to a deployment target is not complete and cannot be truthfully marked complete from this checkout.** No production endpoint, target engine/version, owner-provided backup, deployment credentials, scheduled window, or permission to operate a remote system is configured here. Production credential rotation and post-release checks therefore have no identified target. When the deployment owner supplies the target engine/version and a verified restorable backup, repeat the recorded migration order on a matching isolated restore, capture pre/post invariants, schedule the migration, apply the SQL, start with schema validation, and record smoke/rollback evidence before closing Step 10.
+
 ## Where work stopped
 
-The latest committed checkpoint is `a3fadc9` (`Complete placement handoff and notification outbox`), following Step 8 commit `2ebcbe8` and Step 7 checkpoint `fc13261`. Step 10 preparation is documented above; restored-copy rehearsal and release remain gated on a verified database backup and confirmed target engine.
-
-The remaining work is Step 10: rehearse the pending additive migrations against a verified restored database copy, validate database-engine compatibility, then prepare the release and recovery checklist.
+The latest committed feature checkpoint is `a3fadc9` (`Complete placement handoff and notification outbox`), following Step 8 commit `2ebcbe8` and Step 7 checkpoint `fc13261`. Local Step 10 work and evidence are recorded above. The remaining Step 10 work is specifically a deployment-owner task: identify the real target engine/version and endpoint, provide and restore-test its backup, rotate deployed credentials, schedule/apply migrations, and capture post-deployment evidence. Until those target details and access exist, production release remains open.
 
 ## Next work: documented ten-step end-to-end plan
 
