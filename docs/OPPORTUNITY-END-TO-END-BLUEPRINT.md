@@ -288,6 +288,8 @@ The previous local database is unrecoverable because its OS data was not preserv
 
 **Complete when:** accepted application produces one linked placement; assignment and student milestones are visible; simulated delivery failure retries without duplicate notices or lost recipients; recipient totals and failures can be reconciled, including beyond 10,000 recipients.
 
+**Completed locally (2026-12-14):** the existing accepted-application path produces a linked `OFFERED` placement and university assignment moves it to `ASSIGNED`; the student dashboard now names both milestones. Publication fanout is uncapped by default and persists per-recipient outbox rows. A scheduled worker dispatches bounded pages, records delivered/retry/failed states, uses a unique delivery key, retries with backoff, and lets an admin inspect/retry failures. H2 fault injection proved one recipient can fail and retry while other recipients in the page are delivered once; the 10,025-recipient test delivered the full set with no truncation. Forty-eight focused backend tests and two focused frontend milestone tests passed, and the frontend build passed. `backend/migration/add_notification_outbox.sql` has not been applied or rehearsed against the project database; Step 10 owns that migration rehearsal and target-engine verification.
+
 #### Step 10 — Rehearse and release database changes
 
 **Purpose:** deploy the completed behavior against MySQL safely, with a rehearsed recovery path and no assumption that H2 proves production compatibility.
@@ -322,9 +324,9 @@ The phases in the table below are the compact tracking view of these same ten st
 
 ## 7. Immediate next actions
 
-1. Continue with Step 9: complete placement handoff milestones and durable, retryable notification delivery.
-2. Keep the Step 6 populated-browser acceptance pass on the acceptance checklist: student/university detail, authorized advert-file download, and an ineligible student.
-3. In Step 10, rehearse `backend/migration/add_application_packet_workflow.sql` and the other pending migrations against a restored current-project MySQL copy before any project database is changed. The disposable MariaDB fixture test and H2 tests do not prove Oracle MySQL compatibility.
+1. Proceed to Step 10: rehearse `backend/migration/add_notification_outbox.sql`, `backend/migration/add_capacity_closure_history.sql`, `backend/migration/add_application_packet_workflow.sql`, and the other pending migrations against a verified restored copy before changing the project database.
+2. Retain the Step 6 populated-browser acceptance pass on the release checklist: student/university detail, authorized advert-file download, and an ineligible student.
+3. The disposable MariaDB fixture test and H2 tests do not prove Oracle MySQL compatibility; repeat the migration rehearsal on the selected production engine.
 
 ## 8. Verification references
 

@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -116,5 +117,19 @@ class NotificationApiTest {
                         .with(SecurityMockMvcRequestPostProcessors.user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(0));
+    }
+
+    @Test
+    void outboxOperationsAreAdminOnlyAndExposeFailureSummary() throws Exception {
+        mockMvc.perform(get("/api/notifications/admin/outbox-summary")
+                        .with(SecurityMockMvcRequestPostProcessors.user("admin")
+                                .authorities(new SimpleGrantedAuthority("ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.failed").isNumber());
+
+        mockMvc.perform(get("/api/notifications/admin/outbox")
+                        .with(SecurityMockMvcRequestPostProcessors.user("airtel")
+                                .authorities(new SimpleGrantedAuthority("COMPANY"))))
+                .andExpect(status().isForbidden());
     }
 }

@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.PutMapping;
 
 import com.example.demo.auth.UserRepository;
 
@@ -60,6 +61,27 @@ public class NotificationController {
     public ResponseEntity<Void> markAllRead(Authentication authentication) {
         notificationService.markAllRead(currentUserId(authentication));
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/admin/outbox-summary")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public NotificationService.DeliveryReport deliveryReport() {
+        return notificationService.deliveryReport();
+    }
+
+    @GetMapping("/admin/outbox")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public List<NotificationService.DeliveryItem> deliveryItems(
+            @RequestParam(defaultValue = "FAILED") String status,
+            @RequestParam(defaultValue = "0") int page) {
+        return notificationService.deliveryItems(status, page);
+    }
+
+    @PostMapping("/admin/outbox/{id}/retry")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public ResponseEntity<Void> retryFailedDelivery(@PathVariable Long id) {
+        return notificationService.retryFailedDelivery(id)
+                ? ResponseEntity.accepted().build() : ResponseEntity.notFound().build();
     }
 
     private Long currentUserId(Authentication authentication) {

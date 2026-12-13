@@ -41,6 +41,15 @@ const emptyDiaryForm = {
 const inputClass = "w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-xl border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none transition-all shadow-xs font-medium";
 const labelClass = "block text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 mb-1.5";
 
+export const studentPlacementStatusLabel = (status) => ({
+  OFFERED: 'Accepted · supervisor assignment pending',
+  ASSIGNED: 'Supervisor assigned',
+  ACTIVE: 'Internship active',
+  COMPLETED: 'Internship completed',
+  CANCELLED: 'Placement cancelled',
+  PENDING: 'Placement pending',
+}[status] || status || 'Placement status unavailable');
+
 export default function StudentDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
   const [profile, setProfile] = useState(null);
@@ -562,9 +571,16 @@ export default function StudentDashboard() {
                   </p>
                 )}
               </div>
-              <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold ${placement.status === 'CANCELLED' ? 'bg-rose-50 text-rose-700 border border-rose-200' : placement.status === 'ACTIVE' || placement.status === 'ASSIGNED' || placement.status === 'COMPLETED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
-                {placement.status}
-              </span>
+              <div className="flex flex-col items-end gap-1">
+                <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold ${placement.status === 'CANCELLED' ? 'bg-rose-50 text-rose-700 border border-rose-200' : placement.status === 'ACTIVE' || placement.status === 'ASSIGNED' || placement.status === 'COMPLETED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
+                  {studentPlacementStatusLabel(placement.status)}
+                </span>
+                {placement.status === 'OFFERED' && (
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                    Your university will assign an academic supervisor.
+                  </span>
+                )}
+              </div>
             </div>
           )}
           <StudentDataProvider>

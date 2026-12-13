@@ -1,6 +1,6 @@
 # Opportunity Propagation — Verified Handoff
 
-Checked on 2026-12-13 on branch `fred`.
+Checked on 2026-12-14 on branch `fred`.
 
 ## Phase 8 progress — capacity, deadlines, and closure
 
@@ -8,15 +8,27 @@ The `slots` contract is enforced: `NULL` is unlimited, positive values cap accep
 
 The owning company may close its own published advert with a required reason, including reporting that places were filled outside this system. Super-admin global close remains supported. Closing an advert writes the reason to its history, soft-closes live university shares, and sends share withdrawal notices. A scheduled sweep at 00:05 Africa/Kampala marks published adverts with a deadline before the current Kampala date as `EXPIRED`; it records a system-attributed reasoned history event and closes active shares. Persisted lifecycle state makes subsequent sweeps skip already expired rows. Feed/detail/attachment eligibility and application submission use the same inclusive Kampala-date deadline; zero-capacity adverts are not eligible. Migration `backend/migration/add_capacity_closure_history.sql` adds the opportunity-history reason and permits system history without inventing a user id.
 
-Verification passed on H2: six focused backend suites, 130 tests, plus a separate two-thread last-seat race test (1 test); three focused frontend suites, 5 tests; and the frontend production build. The application/fill/expiry integration cases and concurrent acceptance test passed. Build warnings are pre-existing in unrelated components. The migration remains unapplied to the project database and must be rehearsed on a restored copy in Step 10. Production-MySQL concurrency rehearsal and durable notification retry/reconciliation remain open for Steps 9–10; notices still use the existing in-app fan-out mechanism with its 10,000-recipient cap.
+Verification passed on H2: six focused backend suites, 130 tests, plus a separate two-thread last-seat race test (1 test); three focused frontend suites, 5 tests; and the frontend production build. The application/fill/expiry integration cases and concurrent acceptance test passed. Build warnings are pre-existing in unrelated components. The migration remains unapplied to the project database and must be rehearsed on a restored copy in Step 10. Production-MySQL concurrency rehearsal remains for Step 10.
+
+## Step 9 progress — placement handoff and notification reliability
+
+Step 8 was committed on `fred` as `2ebcbe8` (`Enforce opportunity capacity and closure rules`).
+
+The application-to-placement lifecycle already exists and is covered by the prior focused acceptance checks: accepting an application creates one linked `OFFERED` placement, and the university's supervisor assignment transitions it to `ASSIGNED`, records placement history, and notifies the student, company, and assigned supervisor. The student dashboard previously displayed only the raw enum. It now explains that `OFFERED` means the application was accepted and university supervisor assignment is pending, and distinguishes that from `ASSIGNED`, `ACTIVE`, and terminal states.
+
+Student milestone labels now distinguish acceptance from academic-supervisor assignment. Acceptance creates one placement linked to the advert, with `OFFERED` status; assigning the student's university supervisor transitions it to `ASSIGNED`. The existing lifecycle integration tests verify the linked placement and scoped status changes.
+
+`NotificationService.notifyFanout` now writes a durable per-recipient outbox record in bounded 1,000-row enqueue chunks. Default fanout has no 10,000-recipient cap. A scheduled worker reads ready records in pages of 250, creates each in-app notice with a unique delivery key, and updates the delivery state in the same transaction. Transient errors receive exponential retry delays; after eight failures they remain visible as `FAILED`, with an admin retry action. An admin-only summary and paginated per-recipient queue endpoint expose counts and failure details. The worker's locking and unique keys make replay idempotent; a failed page falls back to individual attempts so one bad row does not block its neighbors.
+
+Step 9 verification on H2 passed 48 focused backend tests across `OpportunityFanoutTest` (10), `ApplicationLifecycleTest` (26), `PlacementPipelineTest` (6), and `NotificationApiTest` (6). Coverage includes a simulated writer failure, retry without duplicate notices, and delivery to all 10,025 recipients without truncation. The focused student placement milestone test passed (2 tests), and `npm run build` succeeded with the repository's existing warnings. `git diff --check` passed. The additive migration `backend/migration/add_notification_outbox.sql` is not applied to the project database; schema rehearsal is Step 10 work. No MySQL claim is made from the H2 tests.
 
 For a business-level re-audit against the latest requirements—including what works, what only exists in the API, and the additional phases still needed—see [OPPORTUNITY-END-TO-END-BLUEPRINT.md](OPPORTUNITY-END-TO-END-BLUEPRINT.md). The earlier propagation plan describes the original accept-then-share product decision; the latest brief instead asks for student visibility on central publication with university-level suppression. Treat that policy difference as explicit, not as a completed implementation detail.
 
 ## Where work stopped
 
-The latest committed checkpoint is `1a5d959` (`feat(opportunities): add private student referrals`), following `97f3f30` (`feat(opportunities): complete university-owned publishing`). The working tree now contains Phase 6 role-safe advert details and shared eligibility enforcement. The admin dashboard keeps the moderation request separate from general student/diary loading: a regular `ADMIN` can receive 403 from the super-admin-only inbox without losing the rest of the dashboard.
+The latest committed checkpoint is `2ebcbe8` (`Enforce opportunity capacity and closure rules`), following the Step 7 checkpoint `fc13261`. Step 9 implementation and verification are complete in the current uncommitted worktree. Step 10, including restored-copy migration rehearsal, remains.
 
-The first opportunity work is therefore no longer S7.3. The remaining work is summarized in the blueprint, with legacy write bypasses, automatic distribution, complete application packets, capacity closure, student referrals, and the MySQL rollout as the main gaps.
+The remaining work is Step 10: rehearse the pending additive migrations against a verified restored database copy, validate database-engine compatibility, then prepare the release and recovery checklist.
 
 ## Next work: documented ten-step end-to-end plan
 
@@ -137,4 +149,4 @@ The startup stall investigation has not been completed. Prior local observations
 
 ## Local state to preserve
 
-Step 7 is committed as `fc13261`. Step 8 implementation and documentation are uncommitted. The unrelated untracked `docs/BRANCH_ANALYSIS_PLAN.md` predates this work and remains untouched. The active checkout is `fred`.
+Step 8 is committed as `2ebcbe8`. Step 9 changes are in the working tree and are not committed yet. The unrelated untracked `docs/BRANCH_ANALYSIS_PLAN.md` predates this work and remains untouched. The active checkout is `fred`.

@@ -16,7 +16,8 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "notifications", indexes = {
-        @Index(name = "idx_notifications_recipient_read", columnList = "recipient_user_id, read_flag")
+        @Index(name = "idx_notifications_recipient_read", columnList = "recipient_user_id, read_flag"),
+        @Index(name = "uk_notifications_delivery_key", columnList = "delivery_key", unique = true)
 })
 public class Notification {
 
@@ -44,6 +45,10 @@ public class Notification {
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    /** Unique outbox delivery key; null for older/non-outbox notifications. */
+    @Column(name = "delivery_key", length = 160)
+    private String deliveryKey;
 
     public Long getId() {
         return id;
@@ -104,4 +109,7 @@ public class Notification {
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
+
+    public String getDeliveryKey() { return deliveryKey; }
+    public void setDeliveryKey(String deliveryKey) { this.deliveryKey = deliveryKey; }
 }

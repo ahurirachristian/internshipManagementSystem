@@ -20,6 +20,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import jakarta.persistence.EntityManager;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,6 +39,9 @@ import com.example.demo.auth.UserEntity;
 import com.example.demo.auth.UserRepository;
 import com.example.demo.notification.Notification;
 import com.example.demo.notification.NotificationRepository;
+import com.example.demo.notification.NotificationDeliveryWriter;
+import com.example.demo.notification.NotificationOutboxRepository;
+import com.example.demo.notification.NotificationOutboxDelivery;
 import com.example.demo.notification.NotificationService;
 import com.example.demo.student.Student;
 import com.example.demo.student.StudentRepository;
@@ -89,6 +97,10 @@ class OpportunityFanoutTest {
     private StudentRepository studentRepository;
     @Autowired
     private NotificationRepository notificationRepository;
+    @MockitoSpyBean
+    private NotificationDeliveryWriter deliveryWriter;
+    @Autowired
+    private NotificationOutboxRepository outboxRepository;
     @Autowired
     private AuditLogRepository auditLogRepository;
     @Autowired
@@ -97,6 +109,8 @@ class OpportunityFanoutTest {
     private PlatformTransactionManager transactionManager;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private EntityManager entityManager;
 
     /** Real user ids whose committed fan-out rows must be purged after the test. */
     private final List<Long> realRecipients = new ArrayList<>();
@@ -182,6 +196,7 @@ class OpportunityFanoutTest {
         TransactionTemplate purge = new TransactionTemplate(transactionManager);
         purge.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         purge.executeWithoutResult(status -> {
+            outboxRepository.deleteAll(outboxRepository.findByRecipientUserIdIn(new ArrayList<>(recipients)));
             List<Notification> rows = notificationRepository.findAll().stream()
                     .filter(n -> recipients.contains(n.getRecipientUserId()))
                     .toList();
@@ -242,8 +257,8 @@ class OpportunityFanoutTest {
                 .collect(Collectors.toSet());
         assertThat(seen).hasSize(5000);
 
-        // The audit row states the batching: 5000 / 1000 = 5 chunks, not one write.
-        assertThat(fanoutAudit()).contains("sent to 5000 recipient(s) in 5 chunk(s)");
+        // The audit row states the durable queue and batching: 5000 / 1000 = 5 chunks.
+        assertThat(fanoutAudit()).contains("queued for 5000 recipient(s)", "chunks=5");
     }
 
     // --- 2. chunking is arithmetic you can pin ---
@@ -282,10 +297,10 @@ class OpportunityFanoutTest {
         assertThat(rowsFor(PROBE_TYPE, ids)).isEqualTo(1500);
     }
 
-    // --- 4. the cap, and its log [H11] ---
+    // --- 4. explicit compatibility cap, and its audit record ---
 
     @Test
-    void theFanoutIsCappedAndTheTruncationIsRecorded() {
+    void anExplicitLegacyCapIsHonoredAndTheTruncationIsRecorded() {
         List<Long> ids = syntheticIds(2500);
 
         NotificationService.FanoutReport report = notificationService.notifyFanout(ids,
@@ -298,6 +313,93 @@ class OpportunityFanoutTest {
         assertThat(fanoutAudit()).contains("truncated to 100 of 2500");
         // ... and never claims a full delivery.
         assertThat(fanoutAudit()).doesNotContain("sent to 2500");
+    }
+
+    @Test
+    void defaultFanoutDeliversMoreThanTenThousandRecipientsWithoutTruncating() {
+        List<Long> ids = syntheticIds(10_025);
+        NotificationService.FanoutReport report = notificationService.notifyFanout(ids,
+                PROBE_TYPE, "Scale probe", "body", "/probe");
+
+        assertThat(report.delivered()).isEqualTo(10_025);
+        assertThat(report.truncated()).isFalse();
+        assertThat(rowsFor(PROBE_TYPE, ids)).isEqualTo(10_025);
+        assertThat(fanoutAudit()).contains("queued for 10025 recipient(s)");
+    }
+
+    @Test
+    void retryingAQueuedRecipientDeliversOneNotificationAndReplayDoesNotDuplicateIt() {
+        Long recipient = syntheticIds(1).get(0);
+        NotificationOutboxDelivery retry = new NotificationOutboxDelivery();
+        retry.setEventKey("retry-test-" + suffix());
+        retry.setRecipientUserId(recipient);
+        retry.setType(PROBE_TYPE);
+        retry.setTitle("Retry probe");
+        retry.setBody("body");
+        retry.setLink("/probe");
+        retry.setStatus(NotificationOutboxDelivery.Status.RETRY);
+        retry.setAttempts(1);
+        retry.setNextAttemptAt(java.time.LocalDateTime.now().minusSeconds(1));
+        TransactionTemplate commit = new TransactionTemplate(transactionManager);
+        commit.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        commit.executeWithoutResult(status -> outboxRepository.save(retry));
+
+        assertThat(notificationService.processPending(20)).isEqualTo(1);
+        assertThat(notificationService.processPending(20)).isZero();
+        assertThat(rowsForRecipient(recipient, PROBE_TYPE)).isEqualTo(1);
+        entityManager.clear();
+        assertThat(outboxRepository.findByRecipientUserIdIn(List.of(recipient)))
+                .extracting(NotificationOutboxDelivery::getStatus)
+                .containsExactly(NotificationOutboxDelivery.Status.DELIVERED);
+    }
+
+    @Test
+    void failedRecipientIsPersistedForRetryAndSuccessfulRecipientsAreNotDuplicated() {
+        List<Long> recipients = syntheticIds(2);
+        String event = "fault-test-" + suffix();
+        TransactionTemplate commit = new TransactionTemplate(transactionManager);
+        commit.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        commit.executeWithoutResult(status -> recipients.forEach(recipient -> {
+            NotificationOutboxDelivery row = new NotificationOutboxDelivery();
+            row.setEventKey(event);
+            row.setRecipientUserId(recipient);
+            row.setType(PROBE_TYPE);
+            row.setTitle("Fault probe");
+            row.setLink("/probe");
+            row.setNextAttemptAt(java.time.LocalDateTime.now().minusSeconds(1));
+            outboxRepository.save(row);
+        }));
+
+        java.util.concurrent.atomic.AtomicInteger failuresRemaining = new java.util.concurrent.atomic.AtomicInteger(2);
+        Long failingRecipient = recipients.get(0);
+        Mockito.doAnswer(invocation -> {
+            Notification row = invocation.getArgument(0);
+            if (failingRecipient.equals(row.getRecipientUserId()) && failuresRemaining.getAndDecrement() > 0) {
+                throw new DataIntegrityViolationException("simulated recipient failure");
+            }
+            return invocation.callRealMethod();
+        }).when(deliveryWriter).write(ArgumentMatchers.any(Notification.class));
+
+        assertThat(notificationService.processPending(20)).isEqualTo(1);
+        entityManager.clear();
+        NotificationOutboxDelivery retry = outboxRepository.findByRecipientUserIdIn(List.of(failingRecipient))
+                .stream().filter(row -> event.equals(row.getEventKey())).findFirst().orElseThrow();
+        assertThat(retry.getStatus()).isEqualTo(NotificationOutboxDelivery.Status.RETRY);
+        assertThat(retry.getAttempts()).isEqualTo(1);
+        assertThat(rowsForRecipient(failingRecipient, PROBE_TYPE)).isZero();
+        assertThat(rowsForRecipient(recipients.get(1), PROBE_TYPE)).isEqualTo(1);
+
+        TransactionTemplate makeReady = new TransactionTemplate(transactionManager);
+        makeReady.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        makeReady.executeWithoutResult(status -> {
+            NotificationOutboxDelivery current = outboxRepository.findById(retry.getId()).orElseThrow();
+            current.setNextAttemptAt(java.time.LocalDateTime.now().minusSeconds(1));
+        });
+        assertThat(notificationService.processPending(20)).isEqualTo(1);
+        assertThat(notificationService.processPending(20)).isZero();
+        entityManager.clear();
+        assertThat(rowsForRecipient(failingRecipient, PROBE_TYPE)).isEqualTo(1);
+        assertThat(rowsForRecipient(recipients.get(1), PROBE_TYPE)).isEqualTo(1);
     }
 
     // --- 5. one notice per student, whatever the caller's list contains ---
