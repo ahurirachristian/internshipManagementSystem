@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   GraduationCap,
@@ -25,7 +25,6 @@ import {
 import StudentEditModal from './StudentEditModal';
 import { FilterTabs } from './ui/FilterTabs';
 import { KpiCard } from './ui/KpiCard';
-import { EmptyState } from './ui/EmptyState';
 import { CONTROL_CLASS } from './ui/formControls';
 import ExportButton from './ExportButton';
 
@@ -71,11 +70,7 @@ export default function UniversityStudents() {
   const [addLoading, setAddLoading] = useState(false);
   const [editStudent, setEditStudent] = useState(null);
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  async function loadData() {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
@@ -92,7 +87,11 @@ export default function UniversityStudents() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [user.universityId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   // Build set of unit IDs to include (selected unit + its children)
   const includedUnitIds = useMemo(() => {

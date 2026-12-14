@@ -10,7 +10,6 @@ import {
   GraduationCap,
   AlertCircle,
   X,
-  FileText,
   CheckCircle,
 } from 'lucide-react';
 

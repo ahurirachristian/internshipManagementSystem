@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import OpportunityDetailPanel from './OpportunityDetailPanel';
+import { API_ROOT } from '../../services/api';
 
 test('renders approved placement terms and permitted attachment links', () => {
   render(<OpportunityDetailPanel detail={{
@@ -15,6 +16,6 @@ test('renders approved placement terms and permitted attachment links', () => {
   expect(screen.getByText('Support the engineering team.')).toBeInTheDocument();
   expect(screen.getByText(/CV and transcript/)).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'role.pdf' })).toHaveAttribute(
-    'href', 'http://localhost:18082/api/opportunities/21/download',
+    'href', `${API_ROOT}/api/opportunities/21/download`,
   );
 });

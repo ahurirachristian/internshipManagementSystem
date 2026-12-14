@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import DashboardLayout from '../DashboardLayout';
 import StudentEditModal from '../StudentEditModal';
@@ -122,6 +122,17 @@ export default function UniversityDashboard() {
     setSearchParams(next, { replace: true });
   }
 
+  const loadAcademicUnits = useCallback(async () => {
+    try {
+      if (user.universityId) {
+        const data = await fetchSchools();
+        setSchools(Array.isArray(data) ? data : []);
+      }
+    } catch (err) {
+      console.error('Failed to load academic units', err);
+    }
+  }, [user.universityId]);
+
   useEffect(() => {
     loadStudents();
     loadCompanies();
@@ -133,7 +144,7 @@ export default function UniversityDashboard() {
     loadUniSupervisorRows();
     loadIndSupervisorRows();
     loadStats();
-  }, []);
+  }, [loadAcademicUnits]);
 
   async function loadStats() {
     setStatsLoading(true);
@@ -205,17 +216,6 @@ export default function UniversityDashboard() {
       setUniversity(data);
     } catch (err) {
       console.error('Failed to load university', err);
-    }
-  }
-
-  async function loadAcademicUnits() {
-    try {
-      if (user.universityId) {
-        const data = await fetchSchools();
-        setSchools(Array.isArray(data) ? data : []);
-      }
-    } catch (err) {
-      console.error('Failed to load academic units', err);
     }
   }
 

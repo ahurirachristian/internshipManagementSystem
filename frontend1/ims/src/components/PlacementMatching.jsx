@@ -7,7 +7,6 @@ import {
   Plus,
   X,
   AlertCircle,
-  FileText,
   Search,
   ChevronLeft,
   ChevronRight,

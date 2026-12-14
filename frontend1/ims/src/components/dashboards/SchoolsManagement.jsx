@@ -31,12 +31,6 @@ export default function SchoolsManagement() {
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
 
-  const schoolById = useMemo(() => {
-    const map = {};
-    schools.forEach((s) => { map[s.schoolId] = s; });
-    return map;
-  }, [schools]);
-
   const filteredSchools = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     if (!q) return schools;

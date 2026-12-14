@@ -109,7 +109,7 @@ export default function CompanyPage() {
   }
 
       const tableRows = companies.map((company) => {
-          const [postalAddress, physicalAddress] = company.profile?.split(' | ') || ['', ''];
+          const [postalAddress] = company.profile?.split(' | ') || [''];
           return (
             <tr key={company.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
               <td style={{ padding: '16px 24px', fontSize: '0.875rem', color: '#111827' }}>{company.name}</td>

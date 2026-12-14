@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createVacancy, deleteVacancy, fetchVacancies, updateVacancy } from '../services/api';
+import { CONTROL_CLASS } from './ui/formControls';
 import ExportButton from './ExportButton';
 
 const initialForm = {
@@ -217,6 +218,7 @@ export default function VacanciesManagement() {
               <label>
                 Status
                 <select
+                  className={CONTROL_CLASS}
                   value={form.status}
                   onChange={(e) => setForm({ ...form, status: e.target.value })}
                 >

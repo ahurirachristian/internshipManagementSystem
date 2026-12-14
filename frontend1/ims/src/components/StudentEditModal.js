@@ -63,8 +63,6 @@ export default function StudentEditModal({ student, title, onClose, onSubmit, in
 
   const step1Valid = form.firstName.trim() && form.studentNumber.trim() && form.registrationNumber.trim() && (student ? true : form.username.trim());
   const step2Valid = form.intake.trim() && form.degreeProgram.trim() && form.yearOfStudy.trim();
-  const step3Valid = true;
-
   function validateStep1() {
     if (!step1Valid) { setError('First name, student number, registration number, and account username are required.'); return false; }
     setError(''); return true;

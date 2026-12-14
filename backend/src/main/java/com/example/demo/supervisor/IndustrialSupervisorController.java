@@ -18,7 +18,7 @@ import com.example.demo.auth.Role;
  * supervisor can sign in and submit evaluations. This is the supervisor model
  * the company dashboard manages on its Staff tab.
  */
-@RestController
+@RestController("companyIndustrialSupervisorController")
 @RequestMapping("/api/supervisors/industrial")
 public class IndustrialSupervisorController {
 

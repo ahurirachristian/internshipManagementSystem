@@ -36,8 +36,10 @@ export default function CustomSelect({ id, value, onChange, options, required, p
       <button
         id={id}
         type="button"
+        role="combobox"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-haspopup="listbox"
+        aria-controls={`${id}-listbox`}
         aria-expanded={isOpen}
         aria-required={required || undefined}
         className={`${CONTROL_CLASS} cursor-pointer text-left flex items-center justify-between gap-2`}
@@ -52,12 +54,13 @@ export default function CustomSelect({ id, value, onChange, options, required, p
         </div>
       </button>
 
-      {isOpen && (
-        <ul
-          role="listbox"
-          aria-labelledby={id}
-          className="absolute inset-x-0 top-full mt-1 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden z-50 max-h-60 overflow-y-auto custom-scrollbar animate-in fade-in zoom-in-95 duration-150"
-        >
+      <ul
+        id={`${id}-listbox`}
+        role="listbox"
+        aria-labelledby={id}
+        hidden={!isOpen}
+        className="absolute inset-x-0 top-full mt-1 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden z-50 max-h-60 overflow-y-auto custom-scrollbar animate-in fade-in zoom-in-95 duration-150"
+      >
           {options.map((opt) => {
             const optValue = typeof opt === 'string' ? opt : opt.value;
             const optLabel = typeof opt === 'string' ? opt : opt.label;
@@ -79,8 +82,7 @@ export default function CustomSelect({ id, value, onChange, options, required, p
               </li>
             );
           })}
-        </ul>
-      )}
+      </ul>
     </div>
   );
 }

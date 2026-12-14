@@ -178,7 +178,13 @@ cd /home/nuera/Forge/satesoft/internshipManagementSystem/frontend1/ims
 REACT_APP_API_ROOT=http://localhost:18083 npm start
 ```
 
-`REACT_APP_API_ROOT` is read by the React app at its start/build time. If changing it, restart `npm start`. The API allows the default frontend origin `http://localhost:3000`; if the frontend itself uses another port, add that origin to the backend's `APP_ALLOWED_ORIGINS` setting.
+`REACT_APP_API_ROOT` is read by the React app at its start/build time. The checked-in client fallback is `http://localhost:8082`, but a per-machine `frontend1/ims/.env` can override it. Before starting React, check that file and make its port match the backend. For the default H2 command above, it should contain:
+
+```dotenv
+REACT_APP_API_ROOT=http://localhost:8082
+```
+
+After changing the value, stop and restart `npm start`; the running React process keeps the old value. The API allows the default frontend origin `http://localhost:3000`; if the frontend itself uses another port, add that origin to the backend's `APP_ALLOWED_ORIGINS` setting.
 
 ## Verify startup and API connectivity
 
@@ -189,7 +195,7 @@ curl -sS -o /dev/null -w 'backend root: HTTP %{http_code}\n' http://localhost:80
 curl -sS -o /dev/null -w 'backend API: HTTP %{http_code}\n' http://localhost:8082/api/roles
 ```
 
-Both returned HTTP 200 in the verified H2 run. For the React UI, open `http://localhost:3000/login`; the expected response is the login screen, not a browser network error. If login returns a network/fetch error, compare the `REACT_APP_API_ROOT` port to the backend port and inspect browser dev tools for the request URL.
+Both returned HTTP 200 in the verified H2 run. For the React UI, open `http://localhost:3000/login`; the expected response is the login screen, not a browser network error. If login returns a network/fetch error, compare the effective `REACT_APP_API_ROOT` (including any ignored local `.env` override) to the backend port and inspect browser dev tools for the request URL. An HTTP `401` or `403` from a reachable API is an authentication/authorization response, not a port or H2 connection failure; seeded students receive `PASSWORD_CHANGE_REQUIRED` until they complete the first-login password change.
 
 To confirm which database was selected, inspect startup logs: H2 reports `jdbc:h2:mem:testdb`; MySQL reports the MySQL profile and an established Hikari connection. Do not use a successful frontend HTTP response alone as proof of API connectivity.
 
