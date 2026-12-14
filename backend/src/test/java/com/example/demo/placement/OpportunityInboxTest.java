@@ -144,6 +144,14 @@ class OpportunityInboxTest {
     }
 
     @Test
+    void seededAirtelCompanyAdvertsAreVisibleForModeration() throws Exception {
+        String body = inbox(superAdmin());
+
+        assertThat(body).contains("Software Development Intern", "Network Operations Intern");
+        assertThat(body).contains("PENDING_REVIEW", "UNVERIFIED");
+    }
+
+    @Test
     void bornPublishedAndAlreadyJudgedAdvertsNeverEnterTheQueue() throws Exception {
         // The super admin's own sourced offer — published and verified in one move.
         long sourced = submit(superAdmin(),

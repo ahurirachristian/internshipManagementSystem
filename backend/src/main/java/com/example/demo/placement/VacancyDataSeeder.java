@@ -18,25 +18,29 @@ public class VacancyDataSeeder implements CommandLineRunner {
     @Override
     public void run(String... args) {
         if (vacancyRepository.count() == 0) {
-            // Airtel vacancies (company_id=1)
-            vacancyRepository.save(new Vacancy(
-                "Software Development Intern",
-                "Join Airtel Uganda's IT team for a 3-month internship in software development.",
-                1L, "Kampala", "Currently enrolled in a Computer Science or IT program",
-                "OPEN", LocalDate.of(2026, 9, 30), LocalDate.of(2026, 8, 1)));
+            LocalDate today = LocalDate.now();
+            LocalDate deadline = today.plusDays(30);
 
-            vacancyRepository.save(new Vacancy(
-                "Network Operations Intern",
-                "Assist the Network Operations team with monitoring and maintaining telecom infrastructure.",
-                1L, "Kampala", "Enrolled in Telecommunications or Electronics Engineering",
-                "OPEN", LocalDate.of(2026, 9, 30), LocalDate.of(2026, 8, 1)));
-
-            // MTN vacancy (company_id=2)
-            vacancyRepository.save(new Vacancy(
-                "Mobile Money Operations Intern",
-                "Support the Mobile Money team with customer support and operations.",
-                2L, "Kampala", "Enrolled in Business, IT, or related program",
-                "OPEN", LocalDate.of(2026, 9, 30), LocalDate.of(2026, 8, 1)));
+            // Demo company adverts follow the same moderation path as real submissions.
+            vacancyRepository.save(companyAdvert("Software Development Intern",
+                    "Join Airtel Uganda's IT team for a 3-month internship in software development.",
+                    1L, "Currently enrolled in a Computer Science or IT program", today, deadline));
+            vacancyRepository.save(companyAdvert("Network Operations Intern",
+                    "Assist the Network Operations team with monitoring and maintaining telecom infrastructure.",
+                    1L, "Enrolled in Telecommunications or Electronics Engineering", today, deadline));
+            vacancyRepository.save(companyAdvert("Mobile Money Operations Intern",
+                    "Support the Mobile Money team with customer support and operations.",
+                    2L, "Enrolled in Business, IT, or related program", today, deadline));
         }
+    }
+
+    private Vacancy companyAdvert(String title, String description, Long companyId, String requirements,
+            LocalDate createdAt, LocalDate deadline) {
+        Vacancy advert = new Vacancy(title, description, companyId, "Kampala", requirements,
+                Vacancy.Status.PENDING_REVIEW.name(), deadline, createdAt);
+        advert.setOrigin(Vacancy.Origin.COMPANY);
+        advert.setSourceKind(Vacancy.SourceKind.COMPANY_DIRECT);
+        advert.setVerificationStatus(Vacancy.VerificationStatus.UNVERIFIED);
+        return advert;
     }
 }

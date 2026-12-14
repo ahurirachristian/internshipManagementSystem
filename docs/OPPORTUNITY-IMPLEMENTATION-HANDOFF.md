@@ -24,6 +24,24 @@ Step 9 verification on H2 passed 48 focused backend tests across `OpportunityFan
 
 For a business-level re-audit against the latest requirements—including what works, what only exists in the API, and the additional phases still needed—see [OPPORTUNITY-END-TO-END-BLUEPRINT.md](OPPORTUNITY-END-TO-END-BLUEPRINT.md). The earlier propagation plan describes the original accept-then-share product decision; the latest brief instead asks for student visibility on central publication with university-level suppression. Treat that policy difference as explicit, not as a completed implementation detail.
 
+## Airtel fixture moderation repair (2026-12-14)
+
+The local database's two Airtel rows (`Software Development Intern` and `Network Operations Intern`) were legacy demo fixtures, not company submissions. `VacancyDataSeeder` had inserted them as `PUBLISHED` + `UNVERIFIED`, with a deadline of 2026-09-30. The admin inbox only includes `PENDING_REVIEW` + `UNVERIFIED`; university/student publication additionally requires explicit offer/share rows, and the expired deadline blocks student eligibility.
+
+The seeder now creates demo company adverts as `PENDING_REVIEW` + `UNVERIFIED`, with `COMPANY_DIRECT` provenance and a deadline 30 days ahead. The narrowly guarded `backend/migration/requeue_legacy_airtel_demo_adverts.sql` repairs only the two exact legacy Airtel fixtures: moves them back to pending review, records the prior-to-current transition and reason, and notifies the super admin. It was rehearsed twice on an isolated restored MariaDB copy and applied to the local development database. The rows now have pending-review status and deadline 2027-01-13; no university offers or student shares were fabricated. Admin approval and distribution remain explicit workflow actions.
+
+Verification passed: `VacancyDataSeederTest` (2 tests), `OpportunityInboxTest` (8 tests), and the migration script's two-pass MariaDB restore rehearsal. Immediately after applying the repair, the local database confirmed both Airtel rows were pending review, the matching history/notification rows existed, and offer/share counts were zero. The later seeded student feed verification below then added the required university 19 publication through the authorized API.
+
+## Seeded student feed verification (2026-12-14)
+
+After the moderation repair, Airtel's `Network Operations Intern` advert (vacancy 2) was verified and published but only had active shares for universities 2 and 6. All three seeded students are attached to university 19 (Nkumba), so their feed correctly omitted that advert. This was a recipient-data mismatch, not a dashboard rendering or feed-query failure.
+
+Using a super-admin login, the advert was published to university 19 through `POST /api/opportunities/2/offers` with the normal JSON request. The API returned 201 and created the university offer/share; a subsequent login as seeded student `2400101003` and authenticated `GET /api/opportunities` returned HTTP 200 with `Network Operations Intern` (vacancy 2). No direct database insert was used for the publication. The distribution dashboard now offers a way for a super admin to add universities omitted from an existing publication, and renders that control once per opportunity.
+
+The other two seeded student accounts still have `must_change_password=true`; their login flow must complete its required password change before they can use the student dashboard. This is the existing account security policy and applies equally to seeded and registered accounts.
+
+Focused verification passed: backend `VacancyDataSeederTest`, `OpportunityInboxTest`, and `OpportunityOfferTest`; frontend `OpportunityDistribution.test.js` and `OpportunitiesSection.test.js` (9 tests total). The live seeded-data check confirmed the user-facing feed after the authorized publication action.
+
 ## Step 10 progress — database rollout and release
 
 Step 9 is committed on `fred` as `a3fadc9` (`Complete placement handoff and notification outbox`). Step 10 is active on the local development database, MariaDB 11.8.6 at `127.0.0.1:3307`.

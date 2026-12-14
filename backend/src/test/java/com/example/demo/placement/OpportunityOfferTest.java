@@ -196,6 +196,14 @@ class OpportunityOfferTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body(uniA, uniB)))
                 .andExpect(status().isCreated());
 
+        // Verify the complete publish-to-feed hop, not just the paired share
+        // and notification rows: the addressed student must read the advert
+        // through the same authenticated endpoint the student dashboard uses.
+        mockMvc.perform(get("/api/opportunities").with(as(studentA)))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[*].id")
+                        .value(org.hamcrest.Matchers.hasItem((int) advertId)));
+
         assertThat(notificationRepository.findByRecipientUserIdAndReadFalseOrderByCreatedAtDesc(
                 supervisorA.getId())).anyMatch(n -> "OPPORTUNITY_PUBLISHED".equals(n.getType()));
         assertThat(notificationRepository.findByRecipientUserIdAndReadFalseOrderByCreatedAtDesc(

@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import { fetchOpportunityDistribution, transitionOpportunity } from '../../services/api';
+import {
+  fetchOpportunityDistribution,
+  fetchUniversities,
+  offerToUniversities,
+  transitionOpportunity,
+} from '../../services/api';
 import OpportunityHistory from './OpportunityHistory';
 
 const readable = (value) => (value || 'UNKNOWN').replaceAll('_', ' ').toLowerCase();
@@ -11,6 +16,11 @@ export default function OpportunityDistribution() {
   const [closingId, setClosingId] = useState(null);
   const [closureReason, setClosureReason] = useState('');
   const [saving, setSaving] = useState(false);
+  const [addingToId, setAddingToId] = useState(null);
+  const [universities, setUniversities] = useState([]);
+  const [selectedUniversityIds, setSelectedUniversityIds] = useState([]);
+  const [offerNote, setOfferNote] = useState('');
+  const [publishing, setPublishing] = useState(false);
 
   async function closeGlobally(opportunityId) {
     if (!closureReason.trim()) return;
@@ -27,6 +37,40 @@ export default function OpportunityDistribution() {
       setError(err.message || 'The opportunity could not be closed.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function openAdditionalRecipients(opportunityId) {
+    setError('');
+    setAddingToId(opportunityId);
+    setSelectedUniversityIds([]);
+    setOfferNote('');
+    if (universities.length) return;
+    try {
+      const data = await fetchUniversities();
+      setUniversities(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err.message || 'Could not load universities.');
+      setAddingToId(null);
+    }
+  }
+
+  async function publishToAdditionalRecipients(event, opportunityId) {
+    event.preventDefault();
+    if (!selectedUniversityIds.length) return;
+    setPublishing(true);
+    setError('');
+    try {
+      await offerToUniversities(opportunityId, selectedUniversityIds.map(Number), offerNote.trim());
+      const refreshed = await fetchOpportunityDistribution();
+      setRows(Array.isArray(refreshed) ? refreshed : []);
+      setAddingToId(null);
+      setSelectedUniversityIds([]);
+      setOfferNote('');
+    } catch (err) {
+      setError(err.message || 'Could not publish to the selected universities.');
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -62,7 +106,16 @@ export default function OpportunityDistribution() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {rows.map((row) => (
+              {rows.map((row, rowIndex) => {
+                const isFirstRowForOpportunity = rows.findIndex(
+                  (candidate) => candidate.opportunityId === row.opportunityId,
+                ) === rowIndex;
+                const alreadyPublishedIds = rows
+                  .filter((candidate) => candidate.opportunityId === row.opportunityId)
+                  .map((candidate) => String(candidate.universityId));
+                const availableUniversities = universities.filter((university) =>
+                  !alreadyPublishedIds.includes(String(university.universityId ?? university.id)));
+                return (
                 <tr key={row.offerId}>
                   <td className="px-4 py-3 align-top">
                     <p className="font-semibold text-slate-900 dark:text-slate-100">{row.title}</p>
@@ -74,6 +127,24 @@ export default function OpportunityDistribution() {
                         <div className="flex gap-2"><button disabled={saving} className="rounded bg-rose-700 px-2 py-1 text-xs font-semibold text-white">{saving ? 'Closing…' : 'Confirm global close'}</button><button type="button" onClick={() => setClosingId(null)} className="rounded border px-2 py-1 text-xs">Cancel</button></div>
                       </form>
                       : <button type="button" onClick={() => { setClosingId(row.opportunityId); setClosureReason(''); }} className="mt-2 block text-xs font-semibold text-rose-700 hover:underline">Close for all universities</button>)}
+                    {isFirstRowForOpportunity && row.opportunityStatus === 'PUBLISHED' && (addingToId === row.opportunityId
+                      ? <form className="mt-3 grid gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700" onSubmit={(event) => publishToAdditionalRecipients(event, row.opportunityId)}>
+                        <p className="text-xs font-semibold">Publish to additional universities</p>
+                        {availableUniversities.length === 0
+                          ? <p className="text-xs text-slate-500">All listed universities already received this opportunity.</p>
+                          : <div className="grid max-h-40 gap-1 overflow-y-auto">
+                            {availableUniversities.map((university) => {
+                              const universityId = String(university.universityId ?? university.id);
+                              return <label key={universityId} className="flex items-center gap-2 text-xs">
+                                <input type="checkbox" checked={selectedUniversityIds.includes(universityId)} onChange={() => setSelectedUniversityIds((current) => current.includes(universityId) ? current.filter((id) => id !== universityId) : [...current, universityId])} />
+                                {university.fullName || university.name || university.shortForm || `University ${universityId}`}
+                              </label>;
+                            })}
+                          </div>}
+                        <label className="text-xs">Optional note<textarea maxLength={500} value={offerNote} onChange={(event) => setOfferNote(event.target.value)} className="mt-1 block w-full rounded border p-2" /></label>
+                        <div className="flex gap-2"><button type="submit" disabled={publishing || !selectedUniversityIds.length} className="rounded bg-teal-700 px-2 py-1 text-xs font-semibold text-white">{publishing ? 'Publishing…' : 'Publish now'}</button><button type="button" disabled={publishing} onClick={() => setAddingToId(null)} className="rounded border px-2 py-1 text-xs">Cancel</button></div>
+                      </form>
+                      : <button type="button" onClick={() => openAdditionalRecipients(row.opportunityId)} className="mt-2 block text-xs font-semibold text-teal-700 hover:underline">Publish to more universities</button>)}
                     <OpportunityHistory opportunityId={row.opportunityId} />
                   </td>
                   <td className="px-4 py-3 align-top text-slate-700 dark:text-slate-300">
@@ -90,7 +161,7 @@ export default function OpportunityDistribution() {
                     {row.universityResponseNote && <p className="mt-1 max-w-xs text-xs text-slate-500">{row.universityResponseNote}</p>}
                   </td>
                 </tr>
-              ))}
+              ); })}
             </tbody>
           </table>
         </div>
