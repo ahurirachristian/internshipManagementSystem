@@ -39,7 +39,6 @@
       "last 1 safari version"
     ]
   },
-  "proxy": "http://localhost:18082",
   "devDependencies": {
     "autoprefixer": "^10.5.4",
     "postcss": "^8.5.26",

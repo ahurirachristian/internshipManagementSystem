@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Start the backend. Java is not on PATH on this machine, so this sets JAVA_HOME
-# to the installed JDK before invoking the Maven wrapper.
+# Start the backend. Prefer the project's historical local JDK when present;
+# otherwise derive JAVA_HOME from the java executable on PATH.
 #
 # Usage (from anywhere):
 #   backend/start.sh spring-boot:run                          # dev profile (H2, default)
@@ -8,7 +8,29 @@
 #   backend/start.sh test
 set -e
 
-export JAVA_HOME="${JAVA_HOME:-$HOME/.local/jdks/jdk-17.0.13+11}"
+if [ -n "${JAVA_HOME:-}" ]; then
+  if [ ! -x "$JAVA_HOME/bin/java" ]; then
+    echo "JAVA_HOME does not contain an executable bin/java: $JAVA_HOME" >&2
+    exit 1
+  fi
+else
+  preferred_jdk="$HOME/.local/jdks/jdk-17.0.13+11"
+  if [ -x "$preferred_jdk/bin/java" ]; then
+    export JAVA_HOME="$preferred_jdk"
+  else
+    java_path=$(command -v java || true)
+    if [ -z "$java_path" ]; then
+      echo "Java was not found. Install a JDK or set JAVA_HOME to its directory." >&2
+      exit 1
+    fi
+    java_path=$(readlink -f "$java_path")
+    export JAVA_HOME="$(dirname "$(dirname "$java_path")")"
+    if [ ! -x "$JAVA_HOME/bin/java" ]; then
+      echo "Could not resolve JAVA_HOME from java executable: $java_path" >&2
+      exit 1
+    fi
+  fi
+fi
 
 cd "$(dirname "$0")"
 

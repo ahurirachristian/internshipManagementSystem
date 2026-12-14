@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import DashboardLayout from '../DashboardLayout';
 import { KpiTile, InternProgressRow } from './CompanyDashboard';
 import { GraduationCap, ListTodo, ClipboardCheck } from 'lucide-react';
+import { API_ROOT } from '../../services/api';
 
 export default function IndustrialSupervisorDashboard() {
   const [data, setData] = useState(null);
@@ -24,7 +25,7 @@ export default function IndustrialSupervisorDashboard() {
       setLoading(true);
       setError('');
       try {
-        const response = await fetch('/api/industrial/me/overview', { credentials: 'include' });
+        const response = await fetch(`${API_ROOT}/api/industrial/me/overview`, { credentials: 'include' });
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           throw new Error(body.error || 'Unable to load your overview.');
