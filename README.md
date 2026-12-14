@@ -2,6 +2,10 @@
 
 A Spring Boot application for managing internships, reorganized into `backend/` and `frontend/` folders.
 
+> **Onboarding a new developer?** Start with [`onboarding.md`](onboarding.md) for the cross-platform Git, Java, Node, and seeded H2 setup. See [`CODEBASE_ANALYSIS.md`](CODEBASE_ANALYSIS.md) for deeper architecture analysis. The setup and database examples later in this README are historical; use the onboarding guide and runbook for current commands, account details, and database behavior. The backend runs on port **8082**, and the primary UI is the React SPA in [`frontend1/ims/`](frontend1/ims).
+>
+> **Running locally?** Use the verified [local app runbook](docs/LOCAL-APP-RUNBOOK.md) for seeded H2 or MariaDB startup, port checks, and the frontend/API port pairing.
+
 ---
 
 ## Repository Structure

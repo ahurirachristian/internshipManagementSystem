@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Eye, Pencil, Trash2, UserPlus, Users } from 'lucide-react';
 import DashboardLayout from '../DashboardLayout';
 import StudentEditModal from '../StudentEditModal';
-import { deleteStudent, fetchStudents, updateStudent, fetchCompanies, fetchSupervisors } from '../../services/api';
+import { API_ROOT, deleteStudent, fetchStudents, updateStudent, fetchCompanies, fetchSupervisors } from '../../services/api';
 import { TableCard } from '../ui/TableCard';
 import { Avatar } from '../ui/Avatar';
 import { StatusPill } from '../ui/StatusPill';
@@ -63,7 +63,7 @@ export default function AdminStudentArea() {
     setError('');
     setNotice('');
     try {
-      const response = await fetch('/api/students', {
+      const response = await fetch(`${API_ROOT}/api/students`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

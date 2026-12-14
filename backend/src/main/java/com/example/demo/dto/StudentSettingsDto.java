@@ -1,62 +1,52 @@
 package com.example.demo.dto;
 
 public class StudentSettingsDto {
-
-    private String username;
-    private boolean emailNotifications;
-    private boolean smsNotifications;
-    private boolean diaryReminders;
-    private String theme;
+    private Long id;
+    private Boolean emailNotifications;
+    private Boolean smsNotifications;
+    private Boolean darkMode;
+    private String language;
 
     public StudentSettingsDto() {
     }
 
-    public StudentSettingsDto(String username, boolean emailNotifications, boolean smsNotifications,
-            boolean diaryReminders, String theme) {
-        this.username = username;
-        this.emailNotifications = emailNotifications;
-        this.smsNotifications = smsNotifications;
-        this.diaryReminders = diaryReminders;
-        this.theme = theme;
+    public Long getId() {
+        return id;
     }
 
-    public String getUsername() {
-        return username;
+    public void setId(Long id) {
+        this.id = id;
     }
 
-    public void setUsername(String username) {
-        this.username = username;
-    }
-
-    public boolean isEmailNotifications() {
+    public Boolean getEmailNotifications() {
         return emailNotifications;
     }
 
-    public void setEmailNotifications(boolean emailNotifications) {
+    public void setEmailNotifications(Boolean emailNotifications) {
         this.emailNotifications = emailNotifications;
     }
 
-    public boolean isSmsNotifications() {
+    public Boolean getSmsNotifications() {
         return smsNotifications;
     }
 
-    public void setSmsNotifications(boolean smsNotifications) {
+    public void setSmsNotifications(Boolean smsNotifications) {
         this.smsNotifications = smsNotifications;
     }
 
-    public boolean isDiaryReminders() {
-        return diaryReminders;
+    public Boolean getDarkMode() {
+        return darkMode;
     }
 
-    public void setDiaryReminders(boolean diaryReminders) {
-        this.diaryReminders = diaryReminders;
+    public void setDarkMode(Boolean darkMode) {
+        this.darkMode = darkMode;
     }
 
-    public String getTheme() {
-        return theme;
+    public String getLanguage() {
+        return language;
     }
 
-    public void setTheme(String theme) {
-        this.theme = theme;
+    public void setLanguage(String language) {
+        this.language = language;
     }
 }

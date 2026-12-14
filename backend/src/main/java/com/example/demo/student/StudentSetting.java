@@ -15,31 +15,22 @@ public class StudentSetting {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
-    private String username;
+    @Column(name = "student_id", nullable = false, unique = true)
+    private Long studentId;
 
-    @Column(nullable = false)
-    private boolean emailNotifications = true;
+    @Column(name = "email_notifications")
+    private Boolean emailNotifications = Boolean.TRUE;
 
-    @Column(nullable = false)
-    private boolean smsNotifications = false;
+    @Column(name = "sms_notifications")
+    private Boolean smsNotifications = Boolean.TRUE;
 
-    @Column(nullable = false)
-    private boolean diaryReminders = true;
+    @Column(name = "dark_mode")
+    private Boolean darkMode = Boolean.FALSE;
 
-    @Column(nullable = false)
-    private String theme = "light";
+    @Column(name = "language")
+    private String language = "en";
 
     public StudentSetting() {
-    }
-
-    public StudentSetting(String username, boolean emailNotifications, boolean smsNotifications,
-            boolean diaryReminders, String theme) {
-        this.username = username;
-        this.emailNotifications = emailNotifications;
-        this.smsNotifications = smsNotifications;
-        this.diaryReminders = diaryReminders;
-        this.theme = theme;
     }
 
     public Long getId() {
@@ -50,43 +41,43 @@ public class StudentSetting {
         this.id = id;
     }
 
-    public String getUsername() {
-        return username;
+    public Long getStudentId() {
+        return studentId;
     }
 
-    public void setUsername(String username) {
-        this.username = username;
+    public void setStudentId(Long studentId) {
+        this.studentId = studentId;
     }
 
-    public boolean isEmailNotifications() {
+    public Boolean getEmailNotifications() {
         return emailNotifications;
     }
 
-    public void setEmailNotifications(boolean emailNotifications) {
+    public void setEmailNotifications(Boolean emailNotifications) {
         this.emailNotifications = emailNotifications;
     }
 
-    public boolean isSmsNotifications() {
+    public Boolean getSmsNotifications() {
         return smsNotifications;
     }
 
-    public void setSmsNotifications(boolean smsNotifications) {
+    public void setSmsNotifications(Boolean smsNotifications) {
         this.smsNotifications = smsNotifications;
     }
 
-    public boolean isDiaryReminders() {
-        return diaryReminders;
+    public Boolean getDarkMode() {
+        return darkMode;
     }
 
-    public void setDiaryReminders(boolean diaryReminders) {
-        this.diaryReminders = diaryReminders;
+    public void setDarkMode(Boolean darkMode) {
+        this.darkMode = darkMode;
     }
 
-    public String getTheme() {
-        return theme;
+    public String getLanguage() {
+        return language;
     }
 
-    public void setTheme(String theme) {
-        this.theme = theme;
+    public void setLanguage(String language) {
+        this.language = language;
     }
 }

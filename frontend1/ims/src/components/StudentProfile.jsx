@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import DashboardLayout from './DashboardLayout';
+import { CONTROL_CLASS } from './ui/formControls';
 import {
   User,
   BookOpen,
@@ -456,7 +457,7 @@ export function StudentProfile({ defaultEditing = false }) {
                     <select
                       value={editFormData.yearOfStudy}
                       onChange={(e) => setEditFormData({ ...editFormData, yearOfStudy: e.target.value })}
-                      className={inputClass}
+                      className={CONTROL_CLASS}
                     >
                       <option value="">Select year</option>
                       {[1, 2, 3, 4, 5, 6, 7].map((y) => (
@@ -472,7 +473,7 @@ export function StudentProfile({ defaultEditing = false }) {
                     <select
                       value={editFormData.gender}
                       onChange={(e) => setEditFormData({ ...editFormData, gender: e.target.value })}
-                      className={inputClass}
+                      className={CONTROL_CLASS}
                     >
                       <option value="Male">Male</option>
                       <option value="Female">Female</option>
@@ -983,8 +984,11 @@ export function StudentProfile({ defaultEditing = false }) {
                           </td>
                           <td className="py-3.5 px-4">
                             {ev.overallGrade != null ? (
-                              <span className="inline-flex items-center justify-center text-xs font-bold text-white px-2 py-0.5 rounded bg-teal-600 min-w-[26px]">
-                                {ev.overallGrade}%
+                              <span
+                                className="inline-flex items-center justify-center text-xs font-bold text-white px-2 py-0.5 rounded bg-teal-600 min-w-[26px]"
+                                aria-label={`Overall grade ${ev.overallGrade} out of 10`}
+                              >
+                                {ev.overallGrade}/10
                               </span>
                             ) : (
                               <span className="text-slate-400">{DASH}</span>
@@ -1070,7 +1074,7 @@ export function StudentProfile({ defaultEditing = false }) {
                         {ev.supervisorType || 'Evaluation'}:
                       </span>
                       <span className="text-slate-600 dark:text-slate-300">
-                        {ev.overallGrade != null ? `${ev.overallGrade}%` : DASH}
+                        {ev.overallGrade != null ? `${ev.overallGrade}/10` : DASH}
                       </span>
                     </div>
                   ))}

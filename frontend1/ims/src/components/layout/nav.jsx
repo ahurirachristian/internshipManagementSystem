@@ -10,6 +10,8 @@ import {
   BookOpen,
   FolderOpen,
   IdCard,
+  BookMarked,
+  ShieldCheck,
 } from 'lucide-react';
 
 export const ROLE_LABELS = {
@@ -17,6 +19,7 @@ export const ROLE_LABELS = {
   STUDENT: 'Student',
   COMPANY: 'Company',
   SUPERVISOR: 'Supervisor',
+  INDUSTRIAL_SUPERVISOR: 'Field Supervisor',
 };
 
 export const NAV_GROUPS = [
@@ -26,17 +29,29 @@ export const NAV_GROUPS = [
       { to: '/admin/dashboard', icon: Shield, label: 'Admin Dashboard', roles: ['ADMIN'] },
       { to: '/student/dashboard', icon: GraduationCap, label: 'Student Area', roles: ['ADMIN', 'STUDENT'] },
       { to: '/student/profile', icon: IdCard, label: 'Student Profile', roles: ['STUDENT'] },
+      { to: '/student/day-diaries', icon: BookMarked, label: 'Day Diaries', roles: ['STUDENT'] },
       { to: '/company/dashboard', icon: Building2, label: 'Company Area', roles: ['ADMIN', 'COMPANY'] },
+      { to: '/industrial/dashboard', icon: Building2, label: 'Field Supervisor Area', roles: ['ADMIN', 'INDUSTRIAL_SUPERVISOR'] },
       { to: '/university/dashboard', icon: LayoutDashboard, label: 'University Dashboard', roles: ['ADMIN', 'SUPERVISOR'] },
+      { to: '/university/dashboard?tab=advertise', icon: ListChecks, label: 'Advertise Opportunities', roles: ['SUPERVISOR'] },
+      { to: '/request-role', icon: ShieldCheck, label: 'Request a Role', roles: ['STUDENT', 'SUPERVISOR', 'INDUSTRIAL_SUPERVISOR', 'COMPANY'] },
     ],
   },
   {
     label: 'Management',
     links: [
       { to: '/university/students', icon: GraduationCap, label: 'Students', roles: ['SUPERVISOR'] },
+      { to: '/university/placements', icon: RectangleHorizontal, label: 'Placement Approvals', roles: ['SUPERVISOR', 'ADMIN'] },
+      { to: '/university/people', icon: Users, label: 'People & Roles', roles: ['SUPERVISOR', 'ADMIN'] },
       { to: '/company', icon: Building2, label: 'Companies', roles: ['ADMIN', 'SUPERVISOR'] },
       { to: '/admin/placements', icon: RectangleHorizontal, label: 'Internship Placement', roles: ['ADMIN'] },
       { to: '/admin/universities', icon: University, label: 'Universities', roles: ['ADMIN'] },
+      { to: '/admin/role-requests', icon: ShieldCheck, label: 'Role Requests', roles: ['ADMIN'] },
+      { to: '/admin/opportunities?view=review', icon: ListChecks, label: 'Review submissions', roles: ['ADMIN'], superAdminOnly: true },
+      { to: '/admin/opportunities?view=distribution', icon: ListChecks, label: 'Published & distribution', roles: ['ADMIN'], superAdminOnly: true },
+      { to: '/admin/opportunities?view=external', icon: Building2, label: 'External opportunities', roles: ['ADMIN'], superAdminOnly: true },
+      // S6.1: the target of the OPPORTUNITY_OFFERED / OPPORTUNITY_SUBMISSION links.
+      { to: '/university/opportunities', icon: ListChecks, label: 'Offer Inbox', roles: ['SUPERVISOR'] },
     ],
   },
   {
@@ -56,9 +71,11 @@ export const NAV_GROUPS = [
   },
 ];
 
-export function navGroupsForRole(role) {
+export function navGroupsForRole(userOrRole) {
+  const user = typeof userOrRole === 'string' ? { role: userOrRole } : userOrRole || {};
   return NAV_GROUPS.map((group) => ({
     ...group,
-    links: group.links.filter((link) => link.roles.includes(role)),
+    links: group.links.filter((link) =>
+      link.roles.includes(user.role) && (!link.superAdminOnly || user.superAdmin === true)),
   })).filter((group) => group.links.length > 0);
 }

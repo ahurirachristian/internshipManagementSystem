@@ -1,31 +1,42 @@
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import LoginPage from './components/LoginPage';
 import RegisterPage from './components/RegisterPage';
 import ForgotPasswordPage from './components/ForgotPasswordPage';
-import StudentDataProvider, { useStudentData } from './context/StudentDataContext';
+import ResetPasswordPage from './components/ResetPasswordPage';
+import ChangePasswordPage from './components/ChangePasswordPage';
 import StudentDashboard from './components/dashboards/StudentDashboard';
 import StudentProfile from './components/StudentProfile';
+import DayDiariesPage from './components/dashboards/DayDiariesPage';
 import UniversityDashboard from './components/dashboards/UniversityDashboard';
 import CompanyDashboard from './components/dashboards/CompanyDashboard';
+import IndustrialSupervisorDashboard from './components/dashboards/IndustrialSupervisorDashboard';
 import AdminDashboard from './components/dashboards/AdminDashboard';
 import AdminUsersPage from './components/dashboards/AdminUsersPage';
+import AdminStudentArea from './components/dashboards/AdminStudentArea';
 import AuditLogs from './components/dashboards/AuditLogs';
+import OpportunityInbox from './components/dashboards/OpportunityInbox';
+import OfferInbox from './components/dashboards/OfferInbox';
 import CompanyProfilePage from './components/dashboards/CompanyProfilePage';
 import CompanyPage from './components/CompanyPage';
 import UniversitiesManagement from './components/UniversitiesManagement';
 import PlacementMatching from './components/PlacementMatching';
-import VacanciesManagement from './components/VacanciesManagement';
 import FileManagement from './components/FileManagement';
+import UniversityStudents from './components/UniversityStudents';
+import SchoolsManagement from './components/dashboards/SchoolsManagement';
+import DepartmentsManagement from './components/dashboards/DepartmentsManagement';
+import ProgrammesManagement from './components/dashboards/ProgrammesManagement';
+import AcademicUnitsManagement from './components/dashboards/AcademicUnitsManagement';
+import CourseManagement from './components/dashboards/CourseManagement';
+import StaffManagement from './components/dashboards/StaffManagement';
+import UnitCoursesManagement from './components/dashboards/UnitCoursesManagement';
+import RequestRolePage from './components/dashboards/RequestRolePage';
+import AdminRoleRequestsPage from './components/dashboards/AdminRoleRequestsPage';
+import UniversityPeoplePage from './components/dashboards/UniversityPeoplePage';
+import UniversityPlacementsPage from './components/dashboards/UniversityPlacementsPage';
 import DashboardLayout from './components/DashboardLayout';
-import DayDiariesPage from './components/dashboards/DayDiariesPage';
-import InternshipProgress from './components/InternshipProgress';
-import LearningInstituteSection from './components/dashboards/LearningInstituteSection';
-import CompaniesSection from './components/dashboards/CompaniesSection';
-import IndustrialSupervisorSection from './components/dashboards/IndustrialSupervisorSection';
-import UniversitySupervisorSection from './components/dashboards/UniversitySupervisorSection';
-import SettingsSection from './components/dashboards/SettingsSection';
 import './App.css';
 
 function CompanyManagement() {
@@ -44,6 +55,14 @@ function PlacementsPage() {
   );
 }
 
+function UniversityStudentsPage() {
+  return (
+    <DashboardLayout title="Students" subtitle="Manage students by school/department">
+      <UniversityStudents />
+    </DashboardLayout>
+  );
+}
+
 function UniversitiesPage() {
   return (
     <DashboardLayout title="University Management" subtitle="Manage registered universities">
@@ -52,93 +71,58 @@ function UniversitiesPage() {
   );
 }
 
-function StudentProgressPage() {
+function SchoolsPage() {
   return (
-    <DashboardLayout title="Level of Progress" subtitle="Track your internship progress">
-      <InternshipProgress />
+    <DashboardLayout title="Schools Management" subtitle="Manage colleges, schools and directorates">
+      <SchoolsManagement />
     </DashboardLayout>
   );
 }
 
-function StudentTasksPage() {
-  const { tasks } = useStudentData();
-
+function DepartmentsPage() {
   return (
-    <DashboardLayout title="Tasks" subtitle="Your assigned tasks">
-      <div className="card-panel">
-        <h2>Tasks</h2>
-        <p>Your assigned tasks will appear here.</p>
-        <div style={{ overflowX: 'auto', marginTop: '12px' }}>
-          <table className="tasks-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Title</th>
-                <th>Assignee</th>
-                <th>Priority</th>
-                <th>Status</th>
-                <th>Due Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tasks.map((task) => {
-                const statusClass = task.status === 'Completed'
-                  ? 'row-completed'
-                  : task.status === 'In Progress'
-                    ? 'row-in-progress'
-                    : 'row-uncompleted';
-                return (
-                  <tr key={task.id} className={statusClass}>
-                    <td>{task.id}</td>
-                    <td>{task.title}</td>
-                    <td>{task.assignee}</td>
-                    <td>{task.priority}</td>
-                    <td>
-                      <span className={`pill pill-${task.status === 'Completed' ? 'done' : task.status === 'In Progress' ? 'in-progress' : 'pending'}`}>
-                        {task.status}
-                      </span>
-                    </td>
-                    <td>{task.dueDate}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+    <DashboardLayout title="Departments Management" subtitle="Manage departments within schools">
+      <DepartmentsManagement />
     </DashboardLayout>
   );
 }
 
-function StudentLearningInstitutePage() {
+function ProgrammesPage() {
   return (
-    <DashboardLayout title="Learning Institute" subtitle="Learning institute details">
-      <LearningInstituteSection />
+    <DashboardLayout title="Programmes Management" subtitle="Manage academic programmes">
+      <ProgrammesManagement />
     </DashboardLayout>
   );
 }
 
-function StudentCompaniesPage() {
+function AcademicUnitsPage() {
   return (
-    <DashboardLayout title="Companies" subtitle="Company placements">
-      <CompaniesSection />
+    <DashboardLayout title="Academic Units Management" subtitle="Manage colleges, schools and directorates as academic units">
+      <AcademicUnitsManagement />
     </DashboardLayout>
   );
 }
 
-function StudentProfileSettingsPage() {
+function CoursesPage() {
   return (
-    <DashboardLayout title="Profile Settings" subtitle="Manage your preferences">
-      <SettingsSection />
+    <DashboardLayout title="Course Management" subtitle="Manage academic courses offered by the university">
+      <CourseManagement />
     </DashboardLayout>
   );
 }
 
-function StudentSupervisorPage() {
+function StaffPage() {
   return (
-    <DashboardLayout title="Supervisor" subtitle="Your supervisors">
-      <IndustrialSupervisorSection />
-      <UniversitySupervisorSection />
+    <DashboardLayout title="Staff Management" subtitle="Manage university supervisors and staff">
+      <StaffManagement />
+    </DashboardLayout>
+  );
+}
+
+function UnitCoursesPage() {
+  return (
+    <DashboardLayout title="Unit Courses" subtitle="Courses offered under each academic unit">
+      <UnitCoursesManagement />
     </DashboardLayout>
   );
 }
@@ -162,71 +146,37 @@ function AppRoutes() {
       />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/change-password" element={<ChangePasswordPage />} />
+      <Route
+        path="/university/people"
+        element={
+          <ProtectedRoute roles={["SUPERVISOR", "ADMIN"]}>
+            <UniversityPeoplePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/request-role"
+        element={
+          <ProtectedRoute roles={["STUDENT", "SUPERVISOR", "COMPANY"]}>
+            <RequestRolePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/role-requests"
+        element={
+          <ProtectedRoute roles={["ADMIN"]}>
+            <AdminRoleRequestsPage />
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/student/dashboard"
         element={
-          <ProtectedRoute roles={["ADMIN", "STUDENT"]}>
-            <StudentDataProvider>
-              <StudentDashboard />
-            </StudentDataProvider>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/student/progress"
-        element={
-          <ProtectedRoute roles={["ADMIN", "STUDENT"]}>
-            <StudentProgressPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/student/tasks"
-        element={
-          <ProtectedRoute roles={["ADMIN", "STUDENT"]}>
-            <StudentDataProvider>
-              <StudentTasksPage />
-            </StudentDataProvider>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/student/learning-institute"
-        element={
-          <ProtectedRoute roles={["ADMIN", "STUDENT"]}>
-            <StudentLearningInstitutePage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/student/companies"
-        element={
-          <ProtectedRoute roles={["ADMIN", "STUDENT"]}>
-            <StudentCompaniesPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/student/profile-settings"
-        element={
-          <ProtectedRoute roles={["ADMIN", "STUDENT"]}>
-            <StudentProfileSettingsPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/student/supervisor"
-        element={
-          <ProtectedRoute roles={["ADMIN", "STUDENT"]}>
-            <StudentSupervisorPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/student/day-diaries"
-        element={
-          <ProtectedRoute roles={["ADMIN", "STUDENT"]}>
-            <DayDiariesPage />
+          <ProtectedRoute roles={["STUDENT"]}>
+            <StudentDashboard />
           </ProtectedRoute>
         }
       />
@@ -247,6 +197,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/student/day-diaries"
+        element={
+          <ProtectedRoute roles={["STUDENT"]}>
+            <DayDiariesPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/university/dashboard"
         element={
           <ProtectedRoute roles={["ADMIN", "SUPERVISOR"]}>
@@ -255,10 +213,44 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/university/opportunities"
+        element={
+          <ProtectedRoute roles={["SUPERVISOR", "ADMIN"]}>
+            {user?.role === 'ADMIN'
+              ? <Navigate to="/admin/opportunities" replace />
+              : <OfferInbox />}
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/university/placements"
+        element={
+          <ProtectedRoute roles={["ADMIN", "SUPERVISOR"]}>
+            <UniversityPlacementsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/university/students"
+        element={
+          <ProtectedRoute roles={["ADMIN", "SUPERVISOR"]}>
+            <UniversityStudentsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/company/dashboard"
         element={
           <ProtectedRoute roles={["ADMIN", "COMPANY"]}>
             <CompanyDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/industrial/dashboard"
+        element={
+          <ProtectedRoute roles={["ADMIN", "INDUSTRIAL_SUPERVISOR"]}>
+            <IndustrialSupervisorDashboard />
           </ProtectedRoute>
         }
       />
@@ -287,6 +279,14 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/admin/students"
+        element={
+          <ProtectedRoute role="ADMIN">
+            <AdminStudentArea />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/admin/users"
         element={
           <ProtectedRoute role="ADMIN">
@@ -302,6 +302,15 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      {/* S4.3: the target of the S2.2 OPPORTUNITY_* notification links. */}
+      <Route
+        path="/admin/opportunities"
+        element={
+          <ProtectedRoute role="ADMIN">
+            <OpportunityInbox />
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/admin/universities"
         element={
@@ -311,25 +320,73 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/admin/placements"
+        path="/university/schools"
         element={
-          <ProtectedRoute roles={['ADMIN', 'SUPERVISOR']}>
-            <PlacementMatching />
+          <ProtectedRoute role="SUPERVISOR">
+            <SchoolsPage />
           </ProtectedRoute>
         }
       />
       <Route
-        path="/admin/vacancies"
+        path="/university/departments"
+        element={
+          <ProtectedRoute role="SUPERVISOR">
+            <DepartmentsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/university/programmes"
+        element={
+          <ProtectedRoute role="SUPERVISOR">
+            <ProgrammesPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/university/academic-units"
+        element={
+          <ProtectedRoute role="SUPERVISOR">
+            <AcademicUnitsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/university/courses"
+        element={
+          <ProtectedRoute role="SUPERVISOR">
+            <CoursesPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/university/staff"
+        element={
+          <ProtectedRoute role="SUPERVISOR">
+            <StaffPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/university/unit-courses"
+        element={
+          <ProtectedRoute role="SUPERVISOR">
+            <UnitCoursesPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/placements"
         element={
           <ProtectedRoute role="ADMIN">
-            <VacanciesManagement />
+            <PlacementsPage />
           </ProtectedRoute>
         }
       />
       <Route
         path="/file-management"
         element={
-          <ProtectedRoute roles={['ADMIN', 'SUPERVISOR', 'STUDENT', 'COMPANY']}>
+          <ProtectedRoute roles={['ADMIN', 'SUPERVISOR', 'INDUSTRIAL_SUPERVISOR', 'STUDENT', 'COMPANY']}>
             <FileManagement />
           </ProtectedRoute>
         }
@@ -350,14 +407,14 @@ function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        <ThemeProvider>
+          <AppRoutes />
+        </ThemeProvider>
       </AuthProvider>
     </BrowserRouter>
   );
 }
 
 export default App;
-
-
 
 

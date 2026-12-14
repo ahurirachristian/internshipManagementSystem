@@ -7,9 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.FetchType;
 
@@ -40,31 +38,36 @@ public class DayDiary {
     @Column(nullable = false)
     private String status = "PENDING";
 
-    @Column(nullable = true)
-    private String accountNumber;
-
-    @Lob
-    @Column(nullable = true)
-    private String action;
-
-    @Lob
-    @Column(nullable = true)
-    private String technologyTools;
-
     @Lob
     private String supervisorFeedback;
 
+    @Column(name = "account_number")
+    private String accountNumber;
+
     @Lob
-    @Column(nullable = true)
+    private String action;
+
+    @Lob
+    @Column(name = "technology_tools")
+    private String technologyTools;
+
+    @Lob
+    @Column(name = "industrial_supervisor_comment")
     private String industrialSupervisorComment;
 
     @Lob
-    @Column(nullable = true)
+    @Column(name = "university_supervisor_comment")
     private String universitySupervisorComment;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "student_profile_id", nullable = false)
-    private StudentProfile studentProfile;
+    /**
+     * M4: rekeyed from the Model-A student_profile_id join to the Model-B
+     * students.id reference (MIGRATION_PLAN.md R1/R2).
+     */
+    @Column(name = "student_id", nullable = false)
+    private Long studentId;
+
+    @Column(name = "university_id", nullable = true)
+    private Long universityId;
 
     public DayDiary() {
     }
@@ -165,11 +168,19 @@ public class DayDiary {
         this.universitySupervisorComment = universitySupervisorComment;
     }
 
-    public StudentProfile getStudentProfile() {
-        return studentProfile;
+    public Long getStudentId() {
+        return studentId;
     }
 
-    public void setStudentProfile(StudentProfile studentProfile) {
-        this.studentProfile = studentProfile;
+    public void setStudentId(Long studentId) {
+        this.studentId = studentId;
+    }
+
+    public Long getUniversityId() {
+        return universityId;
+    }
+
+    public void setUniversityId(Long universityId) {
+        this.universityId = universityId;
     }
 }

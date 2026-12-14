@@ -11,8 +11,7 @@ export function Sidebar({
   const location = useLocation();
   const { user } = useAuth();
 
-  const role = user?.role || 'STUDENT';
-  const groups = navGroupsForRole(role);
+  const groups = navGroupsForRole(user || 'STUDENT');
 
   return (
     <>
@@ -80,9 +79,9 @@ export function Sidebar({
               <div className="space-y-1">
                 {group.links.map((item) => {
                   const Icon = item.icon;
-                  const isActive =
-                    location.pathname === item.to ||
-                    location.pathname.startsWith(item.to + '/');
+                  const [itemPath, itemQuery] = item.to.split('?');
+                  const isActive = location.pathname === itemPath
+                    && (!itemQuery || location.search === `?${itemQuery}`);
 
                   return (
                     <NavLink

@@ -2,8 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import DashboardLayout from '../DashboardLayout';
 import StudentEditModal from '../StudentEditModal';
+import { CONTROL_CLASS } from '../ui/formControls';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { chartColor, seriesColor } from '../../charts/colors';
+import { ChartCard, ChartEmpty, chartThemeFor } from '../../charts/ChartCard';
+import ProgrammePlacementRateChart from './ProgrammePlacementRateChart';
+import UnevaluatedDistributionChart from './UnevaluatedDistributionChart';
+import UniversityOpportunities from './UniversityOpportunities';
 import {
   deleteStudent,
   fetchUniversityStudents,
@@ -38,6 +44,7 @@ import {
   ClipboardCheck,
   FileText,
   Briefcase,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -65,12 +72,15 @@ const emptyAssignForm = {
   indSupervisorId: '',
 };
 
-const CHART_COLORS = ['#0d9488', '#f59e0b', '#8b5cf6', '#e11d48', '#0ea5e9', '#84cc16', '#f97316', '#14b8a6'];
+const UNIVERSITY_DASHBOARD_TABS = ['overview', 'students', 'analytics', 'placements', 'diaries', 'evaluations', 'academic', 'advertise'];
 
 export default function UniversityDashboard() {
   const { user } = useAuth();
   const { isDark } = useTheme();
-  const [activeTab, setActiveTab] = useState('students');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  // PC11: land on Overview rather than the raw student table.
+  const [activeTab, setActiveTab] = useState(() => UNIVERSITY_DASHBOARD_TABS.includes(requestedTab) ? requestedTab : 'overview');
   const [allStudents, setAllStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -88,11 +98,29 @@ export default function UniversityDashboard() {
   const [departments, setDepartments] = useState([]);
   const [programmes, setProgrammes] = useState([]);
   const [expandedUnits, setExpandedUnits] = useState({});
-  const [searchParams] = useSearchParams();
   const selectedUnitId = searchParams.get('unitId');
   const [stats, setStats] = useState(null);
+  // PC12: charts 3 and 4 read this block. It previously logged failures to the
+  // console and carried no state, so both charts had to render an empty state
+  // that read as a finding about the cohort rather than a request still in flight.
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState('');
   const [reviewDiary, setReviewDiary] = useState(null);
   const [reviewForm, setReviewForm] = useState({ status: 'APPROVED', feedback: '' });
+
+  useEffect(() => {
+    if (UNIVERSITY_DASHBOARD_TABS.includes(requestedTab) && requestedTab !== activeTab) {
+      setActiveTab(requestedTab);
+    }
+  }, [requestedTab, activeTab]);
+
+  function handleTabChange(tab) {
+    setActiveTab(tab);
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'overview') next.delete('tab');
+    else next.set('tab', tab);
+    setSearchParams(next, { replace: true });
+  }
 
   useEffect(() => {
     loadStudents();
@@ -108,10 +136,14 @@ export default function UniversityDashboard() {
   }, []);
 
   async function loadStats() {
+    setStatsLoading(true);
+    setStatsError('');
     try {
       setStats(await fetchUniversityStats());
     } catch (err) {
-      console.error('Failed to load university stats', err);
+      setStatsError(err.message || 'Unable to load university statistics.');
+    } finally {
+      setStatsLoading(false);
     }
   }
 
@@ -248,8 +280,9 @@ export default function UniversityDashboard() {
   );
 
   const filteredStudents = useMemo(() => {
-    if (!includedUnitIds) return students;
-    return students.filter((s) => includedUnitIds.has(String(s.schoolId)));
+    const base = Array.isArray(students) ? students : [];
+    if (!includedUnitIds) return base;
+    return base.filter((s) => includedUnitIds.has(String(s.schoolId)));
   }, [students, includedUnitIds]);
 
   const studentsByUnit = useMemo(() => {
@@ -604,7 +637,6 @@ export default function UniversityDashboard() {
   }
 
   function renderCredentials() {
-    const selectClass = "w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-xl border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none transition-all shadow-xs font-medium";
     return (
       <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
         <div className="flex items-center gap-3 mb-4">
@@ -630,7 +662,7 @@ export default function UniversityDashboard() {
                 value={assignForm.studentId}
                 onChange={(e) => setAssignForm({ ...assignForm, studentId: e.target.value })}
                 required
-                className={selectClass}
+                className={CONTROL_CLASS}
               >
                 <option value="">Select student…</option>
                 {allStudents.map((st) => (
@@ -648,7 +680,7 @@ export default function UniversityDashboard() {
                 id="assign-company"
                 value={assignForm.internshipCompanyId}
                 onChange={(e) => setAssignForm({ ...assignForm, internshipCompanyId: e.target.value })}
-                className={selectClass}
+                className={CONTROL_CLASS}
               >
                 <option value="">None (pending)</option>
                 {companies.map((c) => (
@@ -664,7 +696,7 @@ export default function UniversityDashboard() {
                 id="assign-uni-supervisor"
                 value={assignForm.uniSupervisorId}
                 onChange={(e) => setAssignForm({ ...assignForm, uniSupervisorId: e.target.value })}
-                className={selectClass}
+                className={CONTROL_CLASS}
               >
                 <option value="">None</option>
                 {uniSupervisorRows.map((sup) => (
@@ -680,7 +712,7 @@ export default function UniversityDashboard() {
                 id="assign-ind-supervisor"
                 value={assignForm.indSupervisorId}
                 onChange={(e) => setAssignForm({ ...assignForm, indSupervisorId: e.target.value })}
-                className={selectClass}
+                className={CONTROL_CLASS}
               >
                 <option value="">None</option>
                 {indSupervisorRows.map((sup) => (
@@ -853,7 +885,12 @@ export default function UniversityDashboard() {
   function renderCompaniesAndPlacements() {
     const companies = stats?.companies?.companies || [];
     const byStatus = stats?.placements?.byStatus || {};
-    const statuses = ['ACTIVE', 'COMPLETED', 'PENDING', 'ASSIGNED', 'CANCELLED'];
+    // PC6e: derive the row order from the payload instead of restating the
+    // status vocabulary. The hardcoded five here dropped OFFERED — the first
+    // state the offer pipeline sets — so the pie's total silently disagreed
+    // with the placement count. The backend zero-fills all six states, so this
+    // also keeps the two charts aligned if states are ever added.
+    const statuses = Object.keys(byStatus);
     return (
       <div className="space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -929,6 +966,107 @@ export default function UniversityDashboard() {
     );
   }
 
+  // PC11: the landing tab. It deliberately ships NO new chart — the eight
+  // charts are the ones Analytics already renders, mounted here unchanged by
+  // delegating to renderAnalytics(). Adding a second implementation would mean
+  // two sets of labels and empty states to keep in step, and the plan's whole
+  // argument is that finished charts were hidden one click away.
+  //
+  // What Overview adds over Analytics is the diary-attention count, because
+  // that is the one number a supervisor is expected to act on before looking at
+  // any chart: students who have gone quiet and need chasing.
+  function renderOverview() {
+    const rosters = stats?.rosters || {};
+    const d = stats?.diaries || {};
+    const attention = stats?.attention || {};
+    const ev = stats?.analytics?.evaluations || {};
+
+    const kpis = [
+      ['Students', rosters.totalStudents ?? 0, `${rosters.pending ?? 0} awaiting a company`],
+      ['Assigned', rosters.assigned ?? 0, `${rosters.totalStudents ?? 0} total students`],
+      ['Diary attention', attention.total ?? 0,
+        `No diary filed in ${attention.windowHours ? `${Math.round(attention.windowHours / 24)} days` : 'the window'}`],
+      ['Awaiting review', d.pendingReview ?? 0, `${d.totalEntries ?? 0} diary entries filed`],
+    ];
+
+    return (
+      <div className="space-y-6">
+        <section aria-labelledby="overview-heading">
+          <h2 id="overview-heading" className="sr-only">Overview</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            {kpis.map(([label, value, sub]) => (
+              <div
+                key={label}
+                // Named as a group so each figure is reachable as one unit by
+                // assistive tech, instead of three loose numbers that read
+                // without knowing which is which.
+                role="group"
+                aria-label={`${label}: ${value}`}
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-5"
+              >
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{label}</p>
+                <p className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-slate-100">{value}</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{sub}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* PC12 chart 3: derived from the by-student evaluation counts PC11
+            already fetched, so no new request. */}
+        <ProgrammePlacementRateChart
+          rates={stats?.rosters?.programmePlacementRates}
+          error={statsError}
+          loading={statsLoading && !stats}
+        />
+
+        <UnevaluatedDistributionChart
+          buckets={stats?.evaluations?.byEvaluationCount}
+          totalStudents={rosters.totalStudents ?? 0}
+          error={statsError}
+          loading={statsLoading && !stats}
+        />
+
+        {/* Evaluation readiness, read from the same analytics block the charts
+            below consume rather than from a second source. */}
+        <section
+          className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-5"
+          aria-labelledby="overview-readiness-heading"
+        >
+          <h3 id="overview-readiness-heading" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            Evaluation readiness
+          </h3>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-4">
+            Students with enough diary entries to be assessed, and how many have an evaluation
+          </p>
+          <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {[
+              ['Mid-term ready', ev.midTermReady ?? 0],
+              ['Final report ready', ev.finalReportReady ?? 0],
+              ['Evaluated students', ev.evaluatedStudents ?? 0],
+              ['Total evaluations', ev.totalEvaluations ?? 0],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs font-semibold text-slate-500 dark:text-slate-400">{label}</dt>
+                <dd className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-slate-100">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <div>
+          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            Analytics
+          </h2>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 mb-3">
+            The same charts as the Analytics tab
+          </p>
+          {renderAnalytics()}
+        </div>
+      </div>
+    );
+  }
+
   function renderAnalytics() {
     const a = stats?.analytics || {};
     const byYear = a.byYearOfStudy || [];
@@ -954,30 +1092,29 @@ export default function UniversityDashboard() {
     ];
     const hasScores = scoreRadar.some((d) => d.value > 0);
 
-    const chartGrid = isDark ? '#1e293b' : '#e2e8f0';
-    const chartTick = isDark ? '#94a3b8' : '#64748b';
-    const chartTickProps = { fontSize: 12, fill: chartTick };
-    const chartTooltipStyle = {
-      backgroundColor: isDark ? '#0f172a' : '#ffffff',
-      border: `1px solid ${isDark ? '#1e293b' : '#e2e8f0'}`,
-      color: isDark ? '#e2e8f0' : '#0f172a',
-      borderRadius: '8px',
-      fontSize: '12px',
-    };
-    const chartLabelStyle = { color: isDark ? '#e2e8f0' : '#0f172a' };
-    const chartLegendStyle = { color: isDark ? '#cbd5e1' : '#334155' };
+    // PC12: the theme object is derived once here rather than restated in every
+    // chart, so a chart cannot forget to honour the dark-mode tokens.
+    const {
+      tick: chartTick,
+      grid: chartGrid,
+      tickProps: chartTickProps,
+      tooltipStyle: chartTooltipStyle,
+      labelStyle: chartLabelStyle,
+      legendStyle: chartLegendStyle,
+    } = chartThemeFor(isDark);
 
-    const card = (title, subtitle, children) => (
-      <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-5">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-0.5">{title}</h3>
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-4">{subtitle}</p>
-        {children}
-      </section>
+    // PC12: Card and Empty now live in src/charts/ChartCard so the eight PC12
+    // charts share one accessibility contract instead of copying this one.
+    const card = (title, subtitle, children, summary) => (
+      <ChartCard title={title} subtitle={subtitle} summary={summary}>{children}</ChartCard>
     );
 
-    const empty = (msg) => (
-      <div className="h-48 flex items-center justify-center text-xs text-slate-400">{msg}</div>
-    );
+    const empty = (msg) => <ChartEmpty message={msg} />;
+
+    // Shared by the chart labels above so each sentence names its largest segment
+    // rather than only listing values.
+    const sumOf = (rows, key) => rows.reduce((t, r) => t + (Number(r[key]) || 0), 0);
+    const topOf = (rows, key) => (rows.length ? rows.reduce((a, b) => (b[key] > a[key] ? b : a))[key] : '—');
 
     return (
       <div className="space-y-6">
@@ -990,25 +1127,33 @@ export default function UniversityDashboard() {
                   <XAxis dataKey="year" tick={chartTickProps} />
                   <YAxis allowDecimals={false} tick={chartTickProps} />
                   <Tooltip contentStyle={chartTooltipStyle} labelStyle={chartLabelStyle} />
-                  <Bar dataKey="count" fill="#0d9488" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="count" fill={seriesColor('primary', isDark)} radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : empty('No student data yet')
-          ))}
+          ), byYear.length
+            ? `${byYear.length} academic ${byYear.length === 1 ? 'year' : 'years'}: ${byYear
+              .map((d) => `${d.year} ${d.count}`)
+              .join(', ')}. Largest is ${topOf(byYear, 'year')}.`
+            : null)}
 
           {card('Gender Breakdown', 'Male / female split of your interns', (
             byGender.length ? (
               <ResponsiveContainer width="100%" height={240}>
                 <PieChart>
                   <Pie data={byGender} dataKey="count" nameKey="gender" cx="50%" cy="50%" outerRadius={90} label>
-                    {byGender.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                    {byGender.map((_, i) => <Cell key={i} fill={chartColor(i, isDark)} />)}
                   </Pie>
                   <Tooltip contentStyle={chartTooltipStyle} labelStyle={chartLabelStyle} />
                   <Legend wrapperStyle={chartLegendStyle} />
                 </PieChart>
               </ResponsiveContainer>
             ) : empty('No gender data yet')
-          ))}
+          ), byGender.length
+            ? `${sumOf(byGender, 'count')} students by gender: ${byGender
+              .map((d) => `${d.gender} ${d.count}`)
+              .join(', ')}. Largest group is ${topOf(byGender, 'gender')}.`
+            : null)}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1021,12 +1166,16 @@ export default function UniversityDashboard() {
                   <YAxis allowDecimals={false} tick={chartTickProps} />
                   <Tooltip contentStyle={chartTooltipStyle} labelStyle={chartLabelStyle} />
                   <Legend wrapperStyle={chartLegendStyle} />
-                  <Bar dataKey="count" name="Total" fill="#f59e0b" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="assigned" name="Placed" fill="#0d9488" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="count" name="Total" fill={seriesColor('accent', isDark)} radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="assigned" name="Placed" fill={seriesColor('primary', isDark)} radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : empty('No school data yet')
-          ))}
+          ), bySchool.length
+            ? `${bySchool.length} ${bySchool.length === 1 ? 'school' : 'schools'}: ${bySchool
+              .map((d) => `${d.name} ${d.count} total, ${d.assigned} placed`)
+              .join('; ')}. Largest is ${topOf(bySchool, 'name')}.`
+            : null)}
 
           {card('Students by Programme', 'Headcount per programme', (
             byProgramme.length ? (
@@ -1036,11 +1185,15 @@ export default function UniversityDashboard() {
                   <XAxis type="number" allowDecimals={false} tick={chartTickProps} />
                   <YAxis type="category" dataKey="programme" width={150} tick={chartTickProps} />
                   <Tooltip contentStyle={chartTooltipStyle} labelStyle={chartLabelStyle} />
-                  <Bar dataKey="count" fill="#8b5cf6" radius={[0, 6, 6, 0]} />
+                  <Bar dataKey="count" fill={seriesColor('violet', isDark)} radius={[0, 6, 6, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : empty('No programme data yet')
-          ))}
+          ), byProgramme.length
+            ? `${byProgramme.length} ${byProgramme.length === 1 ? 'programme' : 'programmes'}: ${byProgramme
+              .map((d) => `${d.programme} ${d.count}`)
+              .join(', ')}. Largest is ${topOf(byProgramme, 'programme')}.`
+            : null)}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -1052,39 +1205,51 @@ export default function UniversityDashboard() {
                   <XAxis type="number" allowDecimals={false} tick={chartTickProps} />
                   <YAxis type="category" dataKey="company" width={120} tick={chartTickProps} />
                   <Tooltip contentStyle={chartTooltipStyle} labelStyle={chartLabelStyle} />
-                  <Bar dataKey="interns" fill="#0ea5e9" radius={[0, 6, 6, 0]} />
+                  <Bar dataKey="interns" fill={seriesColor('sky', isDark)} radius={[0, 6, 6, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : empty('No company data yet')
-          ))}
+          ), byCompany.length
+            ? `${byCompany.length} hosting ${byCompany.length === 1 ? 'company' : 'companies'}: ${byCompany
+              .map((d) => `${d.company} ${d.interns}`)
+              .join(', ')}. Largest is ${topOf(byCompany, 'company')}.`
+            : null)}
 
           {card('Placement Status', 'Internship lifecycle distribution', (
             placementPie.length ? (
               <ResponsiveContainer width="100%" height={240}>
                 <PieChart>
                   <Pie data={placementPie} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label>
-                    {placementPie.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                    {placementPie.map((_, i) => <Cell key={i} fill={chartColor(i, isDark)} />)}
                   </Pie>
                   <Tooltip contentStyle={chartTooltipStyle} labelStyle={chartLabelStyle} />
                   <Legend wrapperStyle={chartLegendStyle} />
                 </PieChart>
               </ResponsiveContainer>
             ) : empty('No placement data yet')
-          ))}
+          ), placementPie.length
+            ? `Placement lifecycle: ${placementPie
+              .map((d) => `${d.name} ${d.value}`)
+              .join(', ')}. Largest is ${placementPie[0].name} with ${placementPie[0].value}.`
+            : null)}
 
           {card('Diary Review Status', 'Logbook entries by review state', (
             diaryPie.length ? (
               <ResponsiveContainer width="100%" height={240}>
                 <PieChart>
                   <Pie data={diaryPie} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label>
-                    {diaryPie.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                    {diaryPie.map((_, i) => <Cell key={i} fill={chartColor(i, isDark)} />)}
                   </Pie>
                   <Tooltip contentStyle={chartTooltipStyle} labelStyle={chartLabelStyle} />
                   <Legend wrapperStyle={chartLegendStyle} />
                 </PieChart>
               </ResponsiveContainer>
             ) : empty('No diary data yet')
-          ))}
+          ), diaryPie.length
+            ? `Diary review state: ${diaryPie
+              .map((d) => `${d.name} ${d.value}`)
+              .join(', ')}. Largest is ${diaryPie[0].name} with ${diaryPie[0].value}.`
+            : null)}
         </div>
 
         {card('Average Evaluation Scores', 'Mean scores across evaluation criteria (0-10)', (
@@ -1094,17 +1259,22 @@ export default function UniversityDashboard() {
                 <PolarGrid stroke={chartGrid} />
                 <PolarAngleAxis dataKey="metric" tick={chartTickProps} />
                 <PolarRadiusAxis angle={30} domain={[0, 10]} tick={chartTickProps} />
-                <Radar dataKey="value" stroke="#0d9488" fill="#0d9488" fillOpacity={0.4} />
+                <Radar dataKey="value" stroke={seriesColor('primary', isDark)} fill={seriesColor('primary', isDark)} fillOpacity={0.4} />
                 <Tooltip contentStyle={chartTooltipStyle} labelStyle={chartLabelStyle} />
               </RadarChart>
             </ResponsiveContainer>
           ) : empty('No evaluation scores yet')
-        ))}
+        ), hasScores
+          ? `Mean evaluation scores out of 10: ${scoreRadar
+            .map((d) => `${d.metric} ${d.value}`)
+            .join(', ')}.`
+          : null)}
       </div>
     );
   }
 
   function renderDiaries() {    const d = stats?.diaries || { totalEntries: 0, pendingReview: 0, reviewed: 0, recent: [] };
+    const attention = stats?.attention || { windowHours: 48, sinceDate: null, total: 0, neverFiled: 0, students: [] };
     const statCards = [
       ['Total Entries', d.totalEntries],
       ['Pending Review', d.pendingReview],
@@ -1112,6 +1282,66 @@ export default function UniversityDashboard() {
     ];
     return (
       <div className="space-y-6">
+        <section
+          className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden"
+          aria-labelledby="diary-attention-heading"
+        >
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700">
+                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 id="diary-attention-heading" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Needs Diary Attention
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {attention.windowHours >= 48
+                    ? `${Math.round(attention.windowHours / 24)}-day window`
+                    : `${attention.windowHours}-hour window`}
+                  {attention.sinceDate ? `, since ${attention.sinceDate}` : ''}
+                </p>
+              </div>
+              <span className="ml-auto text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+                {attention.total}
+              </span>
+            </div>
+          </div>
+
+          {attention.students.length > 0 ? (
+            <>
+              <p className="px-5 pt-4 text-[11px] text-slate-500 dark:text-slate-400">
+                {attention.neverFiled} {attention.neverFiled === 1 ? 'student has' : 'students have'} never filed an entry.
+                Chase these first; a stalled logbook blocks the final report.
+              </p>
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {attention.students.map((s) => (
+                  <li key={s.studentId} className="flex items-center gap-3 px-5 py-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {`${s.firstName || ''} ${s.lastName || ''}`.trim() || 'Unnamed student'}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{s.studentNumber}</div>
+                    </div>
+                    <span className="ml-auto shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700">
+                      {s.neverFiled
+                        ? 'Never filed'
+                        : `${s.daysSinceLastEntry} ${s.daysSinceLastEntry === 1 ? 'day' : 'days'} ago`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <div className="px-5 py-10 text-center">
+              <p className="text-xs font-bold text-emerald-700">Every student has a current entry</p>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                No one is outside the {Math.round((attention.windowHours || 48) / 24)}-day window.
+              </p>
+            </div>
+          )}
+        </section>
+
         <div className="grid grid-cols-3 gap-4">
           {statCards.map(([label, value]) => (
             <div key={label} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs">
@@ -1259,15 +1489,21 @@ export default function UniversityDashboard() {
       title="University Dashboard"
       subtitle={university ? `Welcome, ${university.fullName}` : 'Welcome,'}
       tabs={[
+        // PC11: Overview first, and the default tab below. Overview mounts the
+        // existing eight charts, so this only changes what is visible on landing
+        // — it adds no new chart and no new backend query.
+        { id: 'overview', label: 'Overview' },
         { id: 'students', label: 'Students' },
         { id: 'analytics', label: 'Analytics' },
         { id: 'placements', label: 'Placements & Companies' },
         { id: 'diaries', label: 'Diaries' },
         { id: 'evaluations', label: 'Evaluations' },
         { id: 'academic', label: 'Academic Structure' },
+        // S3.4: R5 sources it, R6 proposes it — one form, both stories.
+        { id: 'advertise', label: 'Advertise' },
       ]}
       activeTab={activeTab}
-      onTabChange={setActiveTab}
+      onTabChange={handleTabChange}
     >
       <div className="space-y-6 max-w-7xl mx-auto">
 
@@ -1317,6 +1553,7 @@ export default function UniversityDashboard() {
           </section>
         )}
 
+        {activeTab === 'overview' && renderOverview()}
         {activeTab === 'students' && renderStudents()}
         {activeTab === 'analytics' && renderAnalytics()}
         {activeTab === 'placements' && (<>
@@ -1326,6 +1563,7 @@ export default function UniversityDashboard() {
         {activeTab === 'diaries' && renderDiaries()}
         {activeTab === 'evaluations' && renderEvaluations()}
         {activeTab === 'academic' && renderAcademicStructure()}
+        {activeTab === 'advertise' && <UniversityOpportunities />}
       </div>
 
       {editStudent && (
@@ -1362,7 +1600,7 @@ export default function UniversityDashboard() {
               <select
                 value={reviewForm.status}
                 onChange={(e) => setReviewForm({ ...reviewForm, status: e.target.value })}
-                className="w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs rounded-xl border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none transition-all shadow-xs font-medium"
+                className={CONTROL_CLASS}
               >
                 <option value="APPROVED">Approved</option>
                 <option value="NEEDS_REVISION">Needs Revision</option>

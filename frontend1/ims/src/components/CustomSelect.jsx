@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
+import { CONTROL_CLASS } from './ui/formControls';
 
 export default function CustomSelect({ id, value, onChange, options, required, placeholder }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -39,7 +40,7 @@ export default function CustomSelect({ id, value, onChange, options, required, p
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-required={required || undefined}
-        className="w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm rounded-xl border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none transition-all cursor-pointer shadow-xs font-medium text-left flex items-center justify-between gap-2"
+        className={`${CONTROL_CLASS} cursor-pointer text-left flex items-center justify-between gap-2`}
       >
         <span className={`truncate ${!displayLabel ? 'text-slate-400' : ''}`}>
           {displayLabel || placeholder || 'Select...'}
@@ -67,14 +68,14 @@ export default function CustomSelect({ id, value, onChange, options, required, p
                 role="option"
                 aria-selected={isSelected}
                 onClick={() => { onChange(optValue); setIsOpen(false); }}
-                className={`px-3.5 py-2.5 text-sm cursor-pointer transition-colors flex items-center justify-between ${
+                className={`px-3.5 py-2.5 text-xs cursor-pointer transition-colors flex items-center justify-between ${
                   isSelected
-                    ? 'bg-teal-50 text-teal-900 font-semibold'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-teal-50 hover:text-teal-900'
+                    ? 'bg-teal-50 text-teal-900 dark:bg-teal-900/30 dark:text-teal-100 font-semibold'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-teal-50 hover:text-teal-900 dark:hover:bg-teal-900/30 dark:hover:text-teal-100'
                 }`}
               >
                 <span className="truncate">{optLabel}</span>
-                {isSelected && <Check className="w-4 h-4 text-teal-600 shrink-0" />}
+                {isSelected && <Check className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />}
               </li>
             );
           })}

@@ -1,29 +1,15 @@
 package com.example.demo.dto;
 
 public class UniversitySupervisorDto {
-
     private Long id;
-    private Long userId;
-    private Long universityId;
     private String firstName;
     private String lastName;
-    private String department;
+    private String email;
     private String phoneNumber;
+    private String department;
     private String universityName;
 
     public UniversitySupervisorDto() {
-    }
-
-    public UniversitySupervisorDto(Long id, Long userId, Long universityId, String firstName, String lastName,
-            String department, String phoneNumber, String universityName) {
-        this.id = id;
-        this.userId = userId;
-        this.universityId = universityId;
-        this.firstName = firstName;
-        this.lastName = lastName;
-        this.department = department;
-        this.phoneNumber = phoneNumber;
-        this.universityName = universityName;
     }
 
     public Long getId() {
@@ -32,22 +18,6 @@ public class UniversitySupervisorDto {
 
     public void setId(Long id) {
         this.id = id;
-    }
-
-    public Long getUserId() {
-        return userId;
-    }
-
-    public void setUserId(Long userId) {
-        this.userId = userId;
-    }
-
-    public Long getUniversityId() {
-        return universityId;
-    }
-
-    public void setUniversityId(Long universityId) {
-        this.universityId = universityId;
     }
 
     public String getFirstName() {
@@ -66,12 +36,12 @@ public class UniversitySupervisorDto {
         this.lastName = lastName;
     }
 
-    public String getDepartment() {
-        return department;
+    public String getEmail() {
+        return email;
     }
 
-    public void setDepartment(String department) {
-        this.department = department;
+    public void setEmail(String email) {
+        this.email = email;
     }
 
     public String getPhoneNumber() {
@@ -80,6 +50,14 @@ public class UniversitySupervisorDto {
 
     public void setPhoneNumber(String phoneNumber) {
         this.phoneNumber = phoneNumber;
+    }
+
+    public String getDepartment() {
+        return department;
+    }
+
+    public void setDepartment(String department) {
+        this.department = department;
     }
 
     public String getUniversityName() {

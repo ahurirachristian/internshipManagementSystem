@@ -1,47 +1,46 @@
 package com.example.demo.placement;
 
-import com.example.demo.placement.Vacancy;
-import com.example.demo.placement.VacancyRepository;
+import java.time.LocalDate;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 @Component
-@Order(4)
+@Order(39)
 public class VacancyDataSeeder implements CommandLineRunner {
 
-    private final VacancyRepository repository;
+    private final VacancyRepository vacancyRepository;
 
-    public VacancyDataSeeder(VacancyRepository repository) {
-        this.repository = repository;
+    public VacancyDataSeeder(VacancyRepository vacancyRepository) {
+        this.vacancyRepository = vacancyRepository;
     }
 
     @Override
     public void run(String... args) {
-        if (repository.count() == 0) {
-            java.util.List<Vacancy> list = new java.util.ArrayList<>();
-            Vacancy e;
-            e = new Vacancy();
-            e.setTitle("Software Development Intern");
-            e.setDescription("Assist in developing and maintaining web applications using modern frameworks.");
-            e.setCompanyId(1L);
-            e.setLocation("Kampala");
-            e.setRequirements("Knowledge of Java, Spring Boot, and React.");
-            e.setStatus("OPEN");
-            e.setDeadline(java.time.LocalDate.parse("2024-12-31"));
-            e.setCreatedAt(java.time.LocalDate.parse("2024-09-01"));
-            list.add(e);
-            e = new Vacancy();
-            e.setTitle("Network Engineering Intern");
-            e.setDescription("Support network operations and troubleshoot connectivity issues.");
-            e.setCompanyId(2L);
-            e.setLocation("Kampala");
-            e.setRequirements("Basic understanding of networking protocols and Cisco systems.");
-            e.setStatus("OPEN");
-            e.setDeadline(java.time.LocalDate.parse("2024-11-30"));
-            e.setCreatedAt(java.time.LocalDate.parse("2024-09-01"));
-            list.add(e);
-            repository.saveAll(list);
+        if (vacancyRepository.count() == 0) {
+            LocalDate today = LocalDate.now();
+            LocalDate deadline = today.plusDays(30);
+
+            // Demo company adverts follow the same moderation path as real submissions.
+            vacancyRepository.save(companyAdvert("Software Development Intern",
+                    "Join Airtel Uganda's IT team for a 3-month internship in software development.",
+                    1L, "Currently enrolled in a Computer Science or IT program", today, deadline));
+            vacancyRepository.save(companyAdvert("Network Operations Intern",
+                    "Assist the Network Operations team with monitoring and maintaining telecom infrastructure.",
+                    1L, "Enrolled in Telecommunications or Electronics Engineering", today, deadline));
+            vacancyRepository.save(companyAdvert("Mobile Money Operations Intern",
+                    "Support the Mobile Money team with customer support and operations.",
+                    2L, "Enrolled in Business, IT, or related program", today, deadline));
         }
+    }
+
+    private Vacancy companyAdvert(String title, String description, Long companyId, String requirements,
+            LocalDate createdAt, LocalDate deadline) {
+        Vacancy advert = new Vacancy(title, description, companyId, "Kampala", requirements,
+                Vacancy.Status.PENDING_REVIEW.name(), deadline, createdAt);
+        advert.setOrigin(Vacancy.Origin.COMPANY);
+        advert.setSourceKind(Vacancy.SourceKind.COMPANY_DIRECT);
+        advert.setVerificationStatus(Vacancy.VerificationStatus.UNVERIFIED);
+        return advert;
     }
 }

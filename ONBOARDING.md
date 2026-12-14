@@ -1,4 +1,9 @@
-# IMS Developer Onboarding Guide
+# Historical IMS Developer Onboarding Guide — Superseded
+
+> **Use [`onboarding.md`](onboarding.md) instead.** This older document has
+> stale machine-specific setup instructions and is retained only as historical
+> architecture/reference material. Its startup, database, and branch commands
+> are not the current team setup guide.
 
 Everything a new developer needs to be productive in their first week: what the system is, how to run it, how every layer works, where the bodies are buried, and recipes for the changes you'll most likely be asked to make.
 

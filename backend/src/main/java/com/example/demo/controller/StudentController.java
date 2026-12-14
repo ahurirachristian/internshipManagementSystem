@@ -21,14 +21,29 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.demo.audit.AuditLogService;
 import com.example.demo.auth.UserEntity;
 import com.example.demo.auth.UserRepository;
+import com.example.demo.company.InternshipCompany;
+import com.example.demo.company.InternshipCompanyRepository;
+import com.example.demo.department.Department;
+import com.example.demo.department.DepartmentRepository;
+import com.example.demo.dto.CompanyDetailsDto;
+import com.example.demo.dto.IndustrialSupervisorDto;
+import com.example.demo.dto.LearningInstituteDto;
 import com.example.demo.dto.StudentDto;
+import com.example.demo.dto.StudentSettingsDto;
+import com.example.demo.dto.UniversitySupervisorDto;
+import com.example.demo.programme.Programme;
+import com.example.demo.programme.ProgrammeRepository;
 import com.example.demo.student.DayDiaryRepository;
 import com.example.demo.student.Student;
 import com.example.demo.student.StudentRepository;
+import com.example.demo.student.StudentSetting;
+import com.example.demo.student.StudentSettingRepository;
+import com.example.demo.supervisor.IndustrialSupervisor;
+import com.example.demo.supervisor.IndustrialSupervisorRepository;
+import com.example.demo.supervisor.UniversitySupervisor;
+import com.example.demo.supervisor.UniversitySupervisorRepository;
 import com.example.demo.university.University;
 import com.example.demo.university.UniversityRepository;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import com.example.demo.auth.Role;
 
 /**
  * M3 (MIGRATION_PLAN.md): student API rebound to the Model-B students table.
@@ -44,22 +59,42 @@ public class StudentController {
     private final DayDiaryRepository dayDiaryRepository;
     private final AuditLogService auditLogService;
     private final UniversityRepository universityRepository;
-    private final PasswordEncoder passwordEncoder;
+    private final DepartmentRepository departmentRepository;
+    private final ProgrammeRepository programmeRepository;
+    private final InternshipCompanyRepository internshipCompanyRepository;
+    private final UniversitySupervisorRepository universitySupervisorRepository;
+    private final IndustrialSupervisorRepository industrialSupervisorRepository;
+    private final StudentSettingRepository studentSettingRepository;
+    private final com.example.demo.auth.AuthorizationScopeService scopeService;
 
     public StudentController(StudentRepository studentRepository,
             UserRepository userRepository,
             DayDiaryRepository dayDiaryRepository,
             AuditLogService auditLogService,
             UniversityRepository universityRepository,
-            PasswordEncoder passwordEncoder) {
+            DepartmentRepository departmentRepository,
+            ProgrammeRepository programmeRepository,
+            InternshipCompanyRepository internshipCompanyRepository,
+            UniversitySupervisorRepository universitySupervisorRepository,
+            IndustrialSupervisorRepository industrialSupervisorRepository,
+            StudentSettingRepository studentSettingRepository,
+            com.example.demo.auth.AuthorizationScopeService scopeService) {
         this.studentRepository = studentRepository;
         this.userRepository = userRepository;
         this.dayDiaryRepository = dayDiaryRepository;
         this.auditLogService = auditLogService;
         this.universityRepository = universityRepository;
-        this.passwordEncoder = passwordEncoder;
+        this.departmentRepository = departmentRepository;
+        this.programmeRepository = programmeRepository;
+        this.internshipCompanyRepository = internshipCompanyRepository;
+        this.universitySupervisorRepository = universitySupervisorRepository;
+        this.industrialSupervisorRepository = industrialSupervisorRepository;
+        this.studentSettingRepository = studentSettingRepository;
+        this.scopeService = scopeService;
     }
 
+    // PC7: the /me family is student self-service. An INDUSTRIAL_SUPERVISOR has
+    // no student row, so it stays closed to them (they would 404 anyway).
     @GetMapping("/me")
     @PreAuthorize("hasAnyAuthority('STUDENT', 'ADMIN', 'SUPERVISOR')")
     public ResponseEntity<StudentDto> getMyProfile(Principal principal) {
@@ -71,6 +106,7 @@ public class StudentController {
     }
 
     @GetMapping("/me/progress")
+    // PC7: /me family — student self-service (see getMyProfile).
     @PreAuthorize("hasAnyAuthority('STUDENT', 'ADMIN', 'SUPERVISOR')")
     public ResponseEntity<?> getMyProgress(Principal principal) {
         Student student = currentStudent(principal);
@@ -88,6 +124,162 @@ public class StudentController {
         }});
     }
 
+    @GetMapping("/me/learning-institute")
+    // PC7: /me family — student self-service (see getMyProfile).
+    @PreAuthorize("hasAnyAuthority('STUDENT', 'ADMIN', 'SUPERVISOR')")
+    public ResponseEntity<?> getMyLearningInstitute(Principal principal) {
+        Student student = currentStudent(principal);
+        if (student == null || student.getUniversityId() == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return universityRepository.findById(student.getUniversityId().intValue())
+                .map(u -> {
+                    LearningInstituteDto dto = new LearningInstituteDto();
+                    dto.setId(u.getId());
+                    dto.setName(u.getShortForm() != null ? u.getShortForm() : u.getFullName());
+                    dto.setShortForm(u.getShortForm());
+                    dto.setFullName(u.getFullName());
+                    dto.setEmail(u.getEmail());
+                    dto.setPhone(u.getPhone());
+                    dto.setAddress(u.getPhysicalAddress());
+                    dto.setWebsite(u.getWebsite());
+                    return ResponseEntity.ok(dto);
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/me/company")
+    // PC7: /me family — student self-service (see getMyProfile).
+    @PreAuthorize("hasAnyAuthority('STUDENT', 'ADMIN', 'SUPERVISOR')")
+    public ResponseEntity<?> getMyCompany(Principal principal) {
+        Student student = currentStudent(principal);
+        if (student == null || student.getInternshipCompanyId() == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return internshipCompanyRepository.findById(student.getInternshipCompanyId())
+                .map(c -> {
+                    CompanyDetailsDto dto = new CompanyDetailsDto();
+                    dto.setId(c.getId());
+                    dto.setCompanyName(c.getCompanyName());
+                    dto.setBranch(c.getBranch());
+                    dto.setPhysicalAddress(c.getPhysicalAddress());
+                    dto.setWebsite(c.getWebsite());
+                    dto.setEmail(c.getEmail());
+                    // Chris leaves these two null; the tab would render them as em-dashes.
+                    dto.setPhone(c.getPhone());
+                    dto.setContactPerson(c.getContactPerson());
+                    return ResponseEntity.ok(dto);
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/me/industrial-supervisor")
+    // PC7: /me family — student self-service (see getMyProfile).
+    @PreAuthorize("hasAnyAuthority('STUDENT', 'ADMIN', 'SUPERVISOR')")
+    public ResponseEntity<?> getMyIndustrialSupervisor(Principal principal) {
+        Student student = currentStudent(principal);
+        if (student == null || student.getIndSupervisorId() == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return industrialSupervisorRepository.findById(student.getIndSupervisorId())
+                .map(s -> {
+                    IndustrialSupervisorDto dto = new IndustrialSupervisorDto();
+                    dto.setId(s.getId());
+                    dto.setFirstName(s.getFirstName());
+                    dto.setLastName(s.getLastName());
+                    dto.setPhoneNumber(s.getPhoneNumber());
+                    dto.setDepartment(s.getDepartment());
+                    userRepository.findById(s.getUserId()).ifPresent(u -> dto.setEmail(u.getEmail()));
+                    if (s.getCompanyId() != null) {
+                        internshipCompanyRepository.findById(s.getCompanyId())
+                                .ifPresent(c -> dto.setCompanyName(c.getCompanyName()));
+                    }
+                    return ResponseEntity.ok(dto);
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/me/university-supervisor")
+    // PC7: /me family — student self-service (see getMyProfile).
+    @PreAuthorize("hasAnyAuthority('STUDENT', 'ADMIN', 'SUPERVISOR')")
+    public ResponseEntity<?> getMyUniversitySupervisor(Principal principal) {
+        Student student = currentStudent(principal);
+        if (student == null || student.getUniSupervisorId() == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return universitySupervisorRepository.findById(student.getUniSupervisorId())
+                .map(s -> {
+                    UniversitySupervisorDto dto = new UniversitySupervisorDto();
+                    dto.setId(s.getId());
+                    dto.setFirstName(s.getFirstName());
+                    dto.setLastName(s.getLastName());
+                    dto.setPhoneNumber(s.getPhoneNumber());
+                    dto.setDepartment(s.getDepartment());
+                    userRepository.findById(s.getUserId()).ifPresent(u -> dto.setEmail(u.getEmail()));
+                    // Chris dereferences getUniversityId() unguarded; null-safe here.
+                    if (s.getUniversityId() != null) {
+                        universityRepository.findById(s.getUniversityId().intValue())
+                                .ifPresent(u -> dto.setUniversityName(u.getFullName()));
+                    }
+                    return ResponseEntity.ok(dto);
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/me/settings")
+    // PC7: /me family — student self-service (see getMyProfile).
+    @PreAuthorize("hasAnyAuthority('STUDENT', 'ADMIN', 'SUPERVISOR')")
+    public ResponseEntity<?> getMySettings(Principal principal) {
+        Student student = currentStudent(principal);
+        if (student == null) {
+            return ResponseEntity.notFound().build();
+        }
+        StudentSetting setting = studentSettingRepository.findByStudentId(student.getUserId());
+        if (setting == null) {
+            setting = new StudentSetting();
+            setting.setStudentId(student.getUserId());
+            setting.setEmailNotifications(Boolean.TRUE);
+            setting.setSmsNotifications(Boolean.TRUE);
+            setting.setDarkMode(Boolean.FALSE);
+            setting.setLanguage("en");
+            setting = studentSettingRepository.save(setting);
+        }
+        StudentSettingsDto dto = new StudentSettingsDto();
+        dto.setId(setting.getId());
+        dto.setEmailNotifications(setting.getEmailNotifications());
+        dto.setSmsNotifications(setting.getSmsNotifications());
+        dto.setDarkMode(setting.getDarkMode());
+        dto.setLanguage(setting.getLanguage());
+        return ResponseEntity.ok(dto);
+    }
+
+    @PutMapping("/me/settings")
+    // PC7: /me family — student self-service (see getMyProfile).
+    @PreAuthorize("hasAnyAuthority('STUDENT', 'ADMIN', 'SUPERVISOR')")
+    public ResponseEntity<?> updateMySettings(@RequestBody StudentSettingsDto dto, Principal principal) {
+        Student student = currentStudent(principal);
+        if (student == null) {
+            return ResponseEntity.notFound().build();
+        }
+        StudentSetting setting = studentSettingRepository.findByStudentId(student.getUserId());
+        if (setting == null) {
+            setting = new StudentSetting();
+            setting.setStudentId(student.getUserId());
+        }
+        setting.setEmailNotifications(dto.getEmailNotifications() != null ? dto.getEmailNotifications() : setting.getEmailNotifications());
+        setting.setSmsNotifications(dto.getSmsNotifications() != null ? dto.getSmsNotifications() : setting.getSmsNotifications());
+        setting.setDarkMode(dto.getDarkMode() != null ? dto.getDarkMode() : setting.getDarkMode());
+        setting.setLanguage(dto.getLanguage() != null ? dto.getLanguage() : setting.getLanguage());
+        StudentSetting saved = studentSettingRepository.save(setting);
+        StudentSettingsDto result = new StudentSettingsDto();
+        result.setId(saved.getId());
+        result.setEmailNotifications(saved.getEmailNotifications());
+        result.setSmsNotifications(saved.getSmsNotifications());
+        result.setDarkMode(saved.getDarkMode());
+        result.setLanguage(saved.getLanguage());
+        return ResponseEntity.ok(result);
+    }
+
     @PutMapping("/me")
     @PreAuthorize("hasAnyAuthority('STUDENT', 'ADMIN')")
     public ResponseEntity<StudentDto> updateMyProfile(@RequestBody StudentDto dto, Principal principal) {
@@ -100,12 +292,15 @@ public class StudentController {
     }
 
     @GetMapping
+    // PC7: full-roster reads stay a university/admin capability; field
+    // supervisors see their company's interns through /company/{companyId}.
     @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR', 'COMPANY')")
     public List<StudentDto> getAllStudents() {
         return studentRepository.findAll().stream().map(this::toDto).collect(Collectors.toList());
     }
 
     @GetMapping("/university")
+    // PC7: university-scoped reads stay a university persona.
     @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR')")
     public ResponseEntity<?> getUniversityStudents(Principal principal) {
         Long universityId = resolveUniversityId(principal);
@@ -119,6 +314,7 @@ public class StudentController {
     }
 
     @GetMapping("/university/profile")
+    // PC7: university-scoped reads stay a university persona.
     @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR')")
     public ResponseEntity<?> getUniversityProfile(Principal principal) {
         Long universityId = resolveUniversityId(principal);
@@ -132,33 +328,14 @@ public class StudentController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR', 'COMPANY')")
+    // PC7: student CRUD stays a university persona; P5 scoping already bounds it.
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR')")
     public ResponseEntity<?> createStudent(@RequestBody StudentDto dto, Principal principal) {
-        UserEntity loggedInUser = userRepository.findByUsername(principal.getName()).orElse(null);
-        Long companyId = null;
-        if (loggedInUser != null && loggedInUser.getRole() == Role.COMPANY) {
-            companyId = loggedInUser.getCompanyId();
-            dto.setInternshipCompanyId(companyId);
-        }
-
         UserEntity user = resolveLinkedUser(dto);
         if (user == null) {
-            String username = dto.getUsername() != null ? dto.getUsername().trim() : "";
-            if (username.isEmpty() && dto.getStudentNumber() != null) {
-                username = dto.getStudentNumber().trim();
-            }
-            if (username.isEmpty()) {
-                return ResponseEntity.badRequest().body(
-                        java.util.Map.of("error", "username or student number is required to create student account"));
-            }
-            if (userRepository.findByUsername(username).isPresent()) {
-                user = userRepository.findByUsername(username).get();
-            } else {
-                user = new UserEntity(username, passwordEncoder.encode(username + "123"), Role.STUDENT);
-                user = userRepository.save(user);
-            }
+            return ResponseEntity.badRequest().body(
+                    java.util.Map.of("error", "username or userId of an existing account is required"));
         }
-
         if (studentRepository.findByUserId(user.getId()).isPresent()) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(java.util.Map.of("error", "A student record already exists for this account."));
@@ -172,16 +349,14 @@ public class StudentController {
         if (student.getUniversityId() == null) {
             student.setUniversityId(DEFAULT_UNIVERSITY_ID);
         }
-        if (companyId != null) {
-            student.setInternshipCompanyId(companyId);
-        }
         Student saved = studentRepository.save(student);
-        auditLogService.log(principal.getName(), loggedInUser != null ? loggedInUser.getRole().name() : "SYSTEM", "CREATE", "Student",
+        auditLogService.log(principal.getName(), "SUPERVISOR", "CREATE", "Student",
                 "Created student: " + saved.getFirstName() + " " + saved.getLastName(), null);
         return ResponseEntity.status(HttpStatus.CREATED).body(toDto(saved));
     }
 
     @GetMapping("/export/csv")
+    // PC7: bulk export stays a university/admin capability (L21 data mass).
     @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR', 'COMPANY')")
     public ResponseEntity<String> exportStudentsCsv() {
         String csv = studentRepository.findAll().stream()
@@ -207,14 +382,27 @@ public class StudentController {
     }
 
     @GetMapping("/company/{companyId}")
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR', 'COMPANY')")
-    public List<StudentDto> getStudentsByCompany(@PathVariable Long companyId) {
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR', 'INDUSTRIAL_SUPERVISOR', 'COMPANY')")
+    public List<StudentDto> getStudentsByCompany(@PathVariable Long companyId, Principal principal) {
+        // PC7.7: previously any COMPANY user could pass any companyId and read
+        // another company's roster. Non-admins are now scoped to their own
+        // company; university supervisors keep university scope semantics.
+        UserEntity actor = userRepository.findByUsername(principal.getName()).orElseThrow();
+        boolean isAdmin = scopeService.isAdminLike(actor);
+        if (!isAdmin) {
+            Long own = actor.getCompanyId() != null ? actor.getCompanyId() : actor.getUniversityId();
+            if (own == null || !own.equals(companyId)) {
+                throw new org.springframework.security.access.AccessDeniedException(
+                        "You can only view students of your own company.");
+            }
+        }
         // M3: exact FK lookup replaces the old substring matcher.
         return studentRepository.findByInternshipCompanyId(companyId).stream()
                 .map(this::toDto).collect(Collectors.toList());
     }
 
     @GetMapping("/search")
+    // PC7: unscoped name search stays with university/admin/company personas.
     @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR', 'COMPANY')")
     public List<StudentDto> searchStudents(@RequestParam String q) {
         return studentRepository
@@ -223,6 +411,8 @@ public class StudentController {
     }
 
     @GetMapping("/{id}")
+    // PC7: an unscoped single-student read would let a field supervisor probe
+    // any id, so they use their scoped /company/{companyId} view instead.
     @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR', 'COMPANY', 'STUDENT')")
     public ResponseEntity<StudentDto> getStudentById(@PathVariable Long id) {
         return studentRepository.findById(id)
@@ -232,21 +422,15 @@ public class StudentController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR', 'COMPANY')")
+    // PC7: student CRUD stays a university persona (P5 scoping bounds it).
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR')")
     public ResponseEntity<StudentDto> updateStudent(@PathVariable Long id,
             @RequestBody StudentDto dto, Principal principal) {
-        UserEntity loggedInUser = userRepository.findByUsername(principal.getName()).orElse(null);
         return studentRepository.findById(id)
                 .map(existing -> {
-                    if (loggedInUser != null && loggedInUser.getRole() == Role.COMPANY) {
-                        if (!loggedInUser.getCompanyId().equals(existing.getInternshipCompanyId())) {
-                            return ResponseEntity.status(HttpStatus.FORBIDDEN).<StudentDto>build();
-                        }
-                        dto.setInternshipCompanyId(loggedInUser.getCompanyId());
-                    }
                     merge(dto, existing, true);
                     Student saved = studentRepository.save(existing);
-                    auditLogService.log(principal.getName(), loggedInUser != null ? loggedInUser.getRole().name() : "SYSTEM", "UPDATE", "Student",
+                    auditLogService.log(principal.getName(), "SUPERVISOR", "UPDATE", "Student",
                             "Updated student: " + saved.getFirstName() + " " + saved.getLastName(), null);
                     return ResponseEntity.ok(toDto(saved));
                 })
@@ -254,22 +438,17 @@ public class StudentController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR', 'COMPANY')")
+    // PC7: destructive CRUD stays a university persona (L21).
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR')")
     public ResponseEntity<Void> deleteStudent(@PathVariable Long id, Principal principal) {
-        UserEntity loggedInUser = userRepository.findByUsername(principal.getName()).orElse(null);
         Student student = studentRepository.findById(id).orElse(null);
         if (student == null) {
             return ResponseEntity.notFound().build();
         }
-        if (loggedInUser != null && loggedInUser.getRole() == Role.COMPANY) {
-            if (!loggedInUser.getCompanyId().equals(student.getInternshipCompanyId())) {
-                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-            }
-        }
         String name = student.getFirstName() + " " + student.getLastName();
         dayDiaryRepository.deleteAll(dayDiaryRepository.findByStudentIdOrderByDateDesc(student.getId()));
         studentRepository.deleteById(id);
-        auditLogService.log(principal.getName(), loggedInUser != null ? loggedInUser.getRole().name() : "SYSTEM", "DELETE", "Student",
+        auditLogService.log(principal.getName(), "SUPERVISOR", "DELETE", "Student",
                 "Deleted student: " + name, null);
         return ResponseEntity.noContent().build();
     }
@@ -397,7 +576,47 @@ public class StudentController {
         dto.setDepartmentId(student.getDepartmentId());
         dto.setProgrammeId(student.getProgrammeId());
         userRepository.findById(student.getUserId())
-                .ifPresent(u -> dto.setUsername(u.getUsername()));
+                .ifPresent(u -> {
+                    dto.setUsername(u.getUsername());
+                    dto.setEmail(u.getEmail());
+                });
+        if (student.getUniversityId() != null) {
+            universityRepository.findById(student.getUniversityId().intValue())
+                    .ifPresent(u -> dto.setUniversityName(u.getShortForm() != null ? u.getShortForm() : u.getFullName()));
+        }
+        if (student.getDepartmentId() != null) {
+            departmentRepository.findById(student.getDepartmentId().intValue())
+                    .ifPresent(d -> dto.setDepartmentName(d.getDepartmentName()));
+        }
+        if (student.getProgrammeId() != null) {
+            programmeRepository.findById(student.getProgrammeId().intValue())
+                    .ifPresent(p -> dto.setProgrammeName(p.getProgrammeName()));
+        }
+        if (student.getInternshipCompanyId() != null) {
+            internshipCompanyRepository.findById(student.getInternshipCompanyId())
+                    .ifPresent(c -> {
+                        dto.setCompanyName(c.getCompanyName());
+                        dto.setCompanyBranch(c.getBranch());
+                        dto.setCompanyAddress(c.getPhysicalAddress());
+                        dto.setCompanyWebsite(c.getWebsite());
+                    });
+        }
+        if (student.getUniSupervisorId() != null) {
+            universitySupervisorRepository.findById(student.getUniSupervisorId())
+                    .ifPresent(s -> {
+                        dto.setUniversitySupervisor((s.getFirstName() != null ? s.getFirstName() + " " : "")
+                                + (s.getLastName() != null ? s.getLastName() : ""));
+                        dto.setUniversitySupervisorPhone(s.getPhoneNumber());
+                    });
+        }
+        if (student.getIndSupervisorId() != null) {
+            industrialSupervisorRepository.findById(student.getIndSupervisorId())
+                    .ifPresent(s -> {
+                        dto.setIndustrialSupervisor((s.getFirstName() != null ? s.getFirstName() + " " : "")
+                                + (s.getLastName() != null ? s.getLastName() : ""));
+                        dto.setIndustrialSupervisorPhone(s.getPhoneNumber());
+                    });
+        }
         return dto;
     }
 

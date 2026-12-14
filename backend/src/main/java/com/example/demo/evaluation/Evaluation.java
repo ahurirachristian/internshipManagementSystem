@@ -6,6 +6,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 
 @Entity
 @Table(name = "evaluations")
@@ -18,6 +20,9 @@ public class Evaluation {
     @Column(nullable = false)
     private Long studentId;
 
+    @Column(name = "university_id", nullable = true)
+    private Long universityId;
+
     @Column(nullable = true)
     private Long placementId;
 
@@ -27,27 +32,54 @@ public class Evaluation {
     @Column(nullable = false)
     private String supervisorUsername;
 
+    /**
+     * M5: typed reference to the users.id of the evaluating supervisor,
+     * alongside the legacy username/email string (dropped at M6c).
+     */
     @Column(nullable = true)
+    private Long supervisorUserId;
+
+    // Scores are on a 0-10 scale. The stored convention is single digits
+    // (EvaluationDataSeeder writes 8, 7, 9) and UniversityDashboard plots the
+    // radar on domain [0, 10], so the bound is enforced here rather than only
+    // in the form.
+    @Min(0)
+    @Max(10)
+    @Column(nullable = false)
     private Integer punctuality;
 
-    @Column(nullable = true)
+    @Min(0)
+    @Max(10)
+    @Column(nullable = false)
     private Integer practicalWorkEthics;
 
-    @Column(nullable = true)
+    @Min(0)
+    @Max(10)
+    @Column(nullable = false)
     private Integer attendance;
 
-    @Column(nullable = true)
+    @Min(0)
+    @Max(10)
+    @Column(nullable = false)
     private Integer workplacePerformance;
 
+    @Min(0)
+    @Max(10)
     @Column(nullable = true)
     private Integer logbookQuality;
 
+    @Min(0)
+    @Max(10)
     @Column(nullable = true)
     private Integer academicReport;
 
+    @Min(0)
+    @Max(10)
     @Column(nullable = true)
     private Integer presentation;
 
+    @Min(0)
+    @Max(10)
     @Column(nullable = true)
     private Integer overallGrade;
 
@@ -87,12 +119,28 @@ public class Evaluation {
         this.studentId = studentId;
     }
 
+    public Long getUniversityId() {
+        return universityId;
+    }
+
+    public void setUniversityId(Long universityId) {
+        this.universityId = universityId;
+    }
+
     public Long getPlacementId() {
         return placementId;
     }
 
     public void setPlacementId(Long placementId) {
         this.placementId = placementId;
+    }
+
+    public Long getSupervisorUserId() {
+        return supervisorUserId;
+    }
+
+    public void setSupervisorUserId(Long supervisorUserId) {
+        this.supervisorUserId = supervisorUserId;
     }
 
     public String getSupervisorType() {

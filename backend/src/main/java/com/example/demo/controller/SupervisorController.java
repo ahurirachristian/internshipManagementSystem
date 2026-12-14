@@ -35,7 +35,10 @@ public class SupervisorController {
 
     @GetMapping
     public List<Map<String, Object>> getSupervisors(@RequestParam(required = false) String type) {
-        List<UserEntity> supervisors = userRepository.findByRole(Role.SUPERVISOR);
+        // PC7: both supervisor personas feed placement-assignment selects — a
+        // field supervisor created after the role split must not vanish here.
+        List<UserEntity> supervisors = userRepository
+                .findByRoleIn(java.util.List.of(Role.SUPERVISOR, Role.INDUSTRIAL_SUPERVISOR));
         if (type != null && !type.isBlank()) {
             String upperType = type.trim().toUpperCase();
             supervisors = supervisors.stream()
@@ -55,7 +58,7 @@ public class SupervisorController {
 
     /** M5: Model-B supervisor rows for placement assignment selects. */
     @GetMapping("/university")
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR', 'COMPANY')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR', 'INDUSTRIAL_SUPERVISOR', 'COMPANY')")
     public List<Map<String, Object>> getUniversitySupervisors() {
         return universitySupervisorRepository.findAll().stream()
                 .map(sup -> Map.<String, Object>of(
@@ -68,33 +71,13 @@ public class SupervisorController {
 
     /** M5: Model-B industrial supervisor rows for placement assignment selects. */
     @GetMapping("/industrial")
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR', 'COMPANY')")
-    public List<Map<String, Object>> getIndustrialSupervisors(
-            @RequestParam(required = false) Long companyId,
-            java.security.Principal principal) {
-        UserEntity loggedInUser = principal != null
-                ? userRepository.findByUsername(principal.getName()).orElse(null)
-                : null;
-        Long targetCompanyId = companyId;
-        if (loggedInUser != null && loggedInUser.getRole() == Role.COMPANY) {
-            targetCompanyId = loggedInUser.getCompanyId();
-        }
-        final Long filter = targetCompanyId;
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'SUPERVISOR', 'INDUSTRIAL_SUPERVISOR', 'COMPANY')")
+    public List<Map<String, Object>> getIndustrialSupervisors() {
         return industrialSupervisorRepository.findAll().stream()
-                .filter(sup -> filter == null || filter.equals(sup.getCompanyId()))
-                .map(sup -> {
-                    Map<String, Object> m = new java.util.HashMap<>();
-                    m.put("id", sup.getId());
-                    m.put("companyId", sup.getCompanyId() != null ? sup.getCompanyId() : 0);
-                    m.put("firstName", sup.getFirstName() != null ? sup.getFirstName() : "");
-                    m.put("lastName", sup.getLastName() != null ? sup.getLastName() : "");
-                    m.put("fullName", (sup.getFirstName() != null ? sup.getFirstName() : " ")
-                            + " " + (sup.getLastName() != null ? sup.getLastName() : ""));
-                    m.put("jobTitle", sup.getJobTitle() != null ? sup.getJobTitle() : "");
-                    m.put("department", sup.getDepartment() != null ? sup.getDepartment() : "");
-                    m.put("phoneNumber", sup.getPhoneNumber() != null ? sup.getPhoneNumber() : "");
-                    return m;
-                })
+                .map(sup -> Map.<String, Object>of(
+                        "id", sup.getId(),
+                        "name", (sup.getFirstName() + " " + sup.getLastName()).trim(),
+                        "companyId", sup.getCompanyId() != null ? sup.getCompanyId() : 0))
                 .toList();
     }
 
