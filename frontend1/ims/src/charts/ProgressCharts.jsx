@@ -29,8 +29,8 @@ export function Legend({ statuses, isDark }) {
 export function StatusHeadings({ totals, statuses }) {
   // Same review-state vocabulary as STATUS_COLORS; keep the keys aligned.
   const TONE = {
-    Reviewed: { box: 'bg-emerald-50 text-emerald-900 border-emerald-200', strong: 'text-emerald-950' },
-    'Awaiting review': { box: 'bg-amber-50 text-amber-900 border-amber-200', strong: 'text-amber-950' },
+    Reviewed: { box: 'bg-reviewed-bg text-reviewed-text border-reviewed-border', strong: 'text-reviewed-strong' },
+    'Awaiting review': { box: 'bg-awaiting-bg text-awaiting-text border-awaiting-border', strong: 'text-awaiting-strong' },
   };
   return (
     <div className={`grid grid-cols-1 gap-3 my-3 ${statuses.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
@@ -58,7 +58,7 @@ export function StackedBarChart({ data, statuses, isDark, centerLabel = 'total t
   );
 
   return (
-    <div className="grid grid-cols-6 gap-4 items-end h-72 p-4 rounded-2xl bg-gradient-to-b from-slate-50 to-indigo-50/40 dark:from-slate-900 dark:to-slate-900/40">
+    <div className="grid grid-cols-6 gap-4 items-end h-72 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900">
       {data.map((row) => {
         const total = rowTotal(row);
         const heightPct = (total / maxValue) * 100;

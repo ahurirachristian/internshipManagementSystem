@@ -7,7 +7,14 @@ import RegisterPage from './components/RegisterPage';
 import ForgotPasswordPage from './components/ForgotPasswordPage';
 import ResetPasswordPage from './components/ResetPasswordPage';
 import ChangePasswordPage from './components/ChangePasswordPage';
-import StudentDashboard from './components/dashboards/StudentDashboard';
+import StudentOverviewPage from './pages/student/StudentOverviewPage';
+import StudentLearningInstitutionPage from './pages/student/StudentLearningInstitutionPage';
+import StudentCompaniesPage from './pages/student/StudentCompaniesPage';
+import StudentIndustrialSupervisorPage from './pages/student/StudentIndustrialSupervisorPage';
+import StudentUniversitySupervisorPage from './pages/student/StudentUniversitySupervisorPage';
+import StudentOpportunitiesPage from './pages/student/StudentOpportunitiesPage';
+import StudentVacanciesPage from './pages/student/StudentVacanciesPage';
+import StudentSettingsPage from './pages/student/StudentSettingsPage';
 import StudentProfile from './components/StudentProfile';
 import DayDiariesPage from './components/dashboards/DayDiariesPage';
 import UniversityDashboard from './components/dashboards/UniversityDashboard';
@@ -172,38 +179,17 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
-      <Route
-        path="/student/dashboard"
-        element={
-          <ProtectedRoute roles={["STUDENT"]}>
-            <StudentDashboard />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/student/profile"
-        element={
-          <ProtectedRoute roles={["STUDENT"]}>
-            <StudentProfile defaultEditing={false} />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/student/profile/edit"
-        element={
-          <ProtectedRoute roles={["STUDENT"]}>
-            <StudentProfile defaultEditing />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/student/day-diaries"
-        element={
-          <ProtectedRoute roles={["STUDENT"]}>
-            <DayDiariesPage />
-          </ProtectedRoute>
-        }
-      />
+      <Route path="/student/dashboard" element={<ProtectedRoute roles={["STUDENT"]}><StudentOverviewPage /></ProtectedRoute>} />
+      <Route path="/student/profile" element={<ProtectedRoute roles={["STUDENT"]}><StudentProfile defaultEditing={false} /></ProtectedRoute>} />
+      <Route path="/student/profile/edit" element={<ProtectedRoute roles={["STUDENT"]}><StudentProfile defaultEditing /></ProtectedRoute>} />
+      <Route path="/student/learning-institution" element={<ProtectedRoute roles={["STUDENT"]}><StudentLearningInstitutionPage /></ProtectedRoute>} />
+      <Route path="/student/vacancies" element={<ProtectedRoute roles={["STUDENT"]}><StudentVacanciesPage /></ProtectedRoute>} />
+      <Route path="/student/companies" element={<ProtectedRoute roles={["STUDENT"]}><StudentCompaniesPage /></ProtectedRoute>} />
+      <Route path="/student/industrial-supervisor" element={<ProtectedRoute roles={["STUDENT"]}><StudentIndustrialSupervisorPage /></ProtectedRoute>} />
+      <Route path="/student/university-supervisor" element={<ProtectedRoute roles={["STUDENT"]}><StudentUniversitySupervisorPage /></ProtectedRoute>} />
+      <Route path="/student/opportunities" element={<ProtectedRoute roles={["STUDENT"]}><StudentOpportunitiesPage /></ProtectedRoute>} />
+      <Route path="/student/settings" element={<ProtectedRoute roles={["STUDENT"]}><StudentSettingsPage /></ProtectedRoute>} />
+      <Route path="/student/day-diaries" element={<ProtectedRoute roles={["STUDENT"]}><DayDiariesPage /></ProtectedRoute>} />
       <Route
         path="/university/dashboard"
         element={

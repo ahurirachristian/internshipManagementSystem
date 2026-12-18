@@ -85,7 +85,7 @@ export function Sidebar({
 
                   return (
                     <NavLink
-                      key={item.to}
+                      key={item.id}
                       to={item.to}
                       onClick={onCloseMobile}
                       style={

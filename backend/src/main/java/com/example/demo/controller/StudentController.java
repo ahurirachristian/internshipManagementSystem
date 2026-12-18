@@ -234,10 +234,10 @@ public class StudentController {
         if (student == null) {
             return ResponseEntity.notFound().build();
         }
-        StudentSetting setting = studentSettingRepository.findByStudentId(student.getUserId());
+        StudentSetting setting = studentSettingRepository.findByStudentId(student.getId());
         if (setting == null) {
             setting = new StudentSetting();
-            setting.setStudentId(student.getUserId());
+            setting.setStudentId(student.getId());
             setting.setEmailNotifications(Boolean.TRUE);
             setting.setSmsNotifications(Boolean.TRUE);
             setting.setDarkMode(Boolean.FALSE);
@@ -261,10 +261,10 @@ public class StudentController {
         if (student == null) {
             return ResponseEntity.notFound().build();
         }
-        StudentSetting setting = studentSettingRepository.findByStudentId(student.getUserId());
+        StudentSetting setting = studentSettingRepository.findByStudentId(student.getId());
         if (setting == null) {
             setting = new StudentSetting();
-            setting.setStudentId(student.getUserId());
+            setting.setStudentId(student.getId());
         }
         setting.setEmailNotifications(dto.getEmailNotifications() != null ? dto.getEmailNotifications() : setting.getEmailNotifications());
         setting.setSmsNotifications(dto.getSmsNotifications() != null ? dto.getSmsNotifications() : setting.getSmsNotifications());

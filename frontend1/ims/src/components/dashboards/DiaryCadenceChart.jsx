@@ -53,8 +53,8 @@ export default function DiaryCadenceChart({ diaries, error, loading }) {
 
   if (error) {
     return (
-      <ChartCard title="Diary Filing Cadence" subtitle="Entries per week">
-        <div role="alert" className="h-48 flex items-center justify-center text-xs text-rose-600 dark:text-rose-400">
+      <ChartCard title="Filing Consistency" subtitle="Entries per week">
+        <div role="alert" className="h-48 flex items-center justify-center text-xs text-danger-text">
           {error}
         </div>
       </ChartCard>
@@ -89,7 +89,7 @@ export default function DiaryCadenceChart({ diaries, error, loading }) {
 
   return (
     <ChartCard
-      title="Diary Filing Cadence"
+      title="Filing Consistency"
       subtitle="Entries per week (weeks start Monday)"
       summary={summary}
       loading={loading}

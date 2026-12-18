@@ -41,8 +41,9 @@ export default function EvaluationScoresChart({ evaluations, error, loading }) {
 
   if (error) {
     return (
-      <ChartCard title="My Evaluation Scores" subtitle="Your mean score per criterion (0-10)">
-        <div role="alert" className="h-48 flex items-center justify-center text-xs text-rose-600 dark:text-rose-400">
+        <ChartCard title="My Evaluation Results" subtitle="Assessed scores per criterion (0-10)">
+          <div role="alert" className="h-48 flex items-center justify-center text-xs text-danger-text">
+
           {error}
         </div>
       </ChartCard>
@@ -64,14 +65,24 @@ export default function EvaluationScoresChart({ evaluations, error, loading }) {
     };
   }).filter((r) => r.mean !== null);
 
-  const summary = rows.length
-    ? `Mean scores out of 10: ${rows.map((r) => `${r.criterion} ${r.mean}`).join(', ')}.`
+  const overallScores = evaluations
+    .map((e) => e.overallGrade)
+    .filter((v) => typeof v === 'number' && !Number.isNaN(v));
+  const overallGrade = overallScores.length
+    ? Math.round((overallScores.reduce((a, b) => a + b, 0) / overallScores.length) * 10) / 10
     : null;
+
+  const summaryParts = [];
+  if (overallGrade !== null) summaryParts.push(`Overall grade ${overallGrade} out of 10`);
+  if (rows.length) {
+    summaryParts.push(`Mean scores out of 10: ${rows.map((r) => `${r.criterion} ${r.mean}`).join(', ')}`);
+  }
+  const summary = summaryParts.length ? `${summaryParts.join('. ')}.` : null;
 
   return (
     <ChartCard
-      title="My Evaluation Scores"
-      subtitle="Your mean score per criterion (0-10)"
+      title="My Evaluation Results"
+      subtitle="Assessed scores per criterion (0-10)"
       summary={summary}
       loading={loading}
     >

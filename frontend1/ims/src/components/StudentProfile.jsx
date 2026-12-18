@@ -6,16 +6,11 @@ import {
   BookOpen,
   ClipboardCheck,
   Edit2,
-  Download,
   CheckCircle2,
   CreditCard,
-  Check,
-  X,
   XCircle,
   Shield,
-  Printer,
   RotateCcw,
-  FileText,
   Info,
   Briefcase,
   Globe,
@@ -23,9 +18,6 @@ import {
 } from 'lucide-react';
 import {
   fetchMyProfile,
-  fetchMyDiaries,
-  fetchMyPlacement,
-  fetchMyEvaluations,
   saveMyProfile,
   updateMyAccount,
 } from '../services/api';
@@ -51,11 +43,6 @@ function ordinalYear(year) {
 function formatDepartment(name) {
   if (!name) return DASH;
   return /department$/i.test(name.trim()) ? name.trim() : `${name.trim()} Department`;
-}
-
-function asArray(list) {
-  if (Array.isArray(list)) return list;
-  return Array.isArray(list && list.content) ? list.content : [];
 }
 
 function placeholderStudent() {
@@ -116,16 +103,11 @@ export function StudentProfile({ defaultEditing = false }) {
   const [isEditing, setIsEditing] = useState(defaultEditing);
   const [editTab, setEditTab] = useState('basic');
   const [activeTab, setActiveTab] = useState('overview');
-  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
-  const [reportSuccess, setReportSuccess] = useState(false);
   const [accountUpdateSuccess, setAccountUpdateSuccess] = useState(false);
   const [formNotice, setFormNotice] = useState('');
 
   const [student, setStudent] = useState(placeholderStudent);
   const [profile, setProfile] = useState(null);
-  const [placement, setPlacement] = useState(null);
-  const [diaries, setDiaries] = useState([]);
-  const [evaluations, setEvaluations] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -139,18 +121,10 @@ export function StudentProfile({ defaultEditing = false }) {
       setIsLoading(true);
       setLoadError('');
       try {
-        const [p, d, pl, ev] = await Promise.all([
-          fetchMyProfile(),
-          fetchMyDiaries().catch(() => []),
-          fetchMyPlacement().catch(() => null),
-          fetchMyEvaluations().catch(() => []),
-        ]);
+        const p = await fetchMyProfile();
         if (cancelled) return;
         setProfile(p);
-        setPlacement(pl || null);
-        setDiaries(asArray(d));
-        setEvaluations(asArray(ev));
-        setStudent(buildStudent(p, pl));
+        setStudent(buildStudent(p, null));
       } catch (err) {
         if (!cancelled && err?.status === 404) {
           setProfile(null);
@@ -167,15 +141,9 @@ export function StudentProfile({ defaultEditing = false }) {
 
   const reloadProfile = async () => {
     try {
-      const [p, pl, ev] = await Promise.all([
-        fetchMyProfile(),
-        fetchMyPlacement().catch(() => null),
-        fetchMyEvaluations().catch(() => []),
-      ]);
+      const p = await fetchMyProfile();
       setProfile(p);
-      setPlacement(pl || null);
-      setEvaluations(asArray(ev));
-      setStudent(buildStudent(p, pl));
+      setStudent(buildStudent(p, null));
       return p;
     } catch {
       return null;
@@ -268,17 +236,11 @@ export function StudentProfile({ defaultEditing = false }) {
       .catch(() => flashNotice('Could not update your email. Please try again.'));
   };
 
-  const reportDiaryLine =
-    diaries.length > 0
-      ? `${diaries.length} diary entr${diaries.length === 1 ? 'y' : 'ies'} recorded`
-      : DASH;
+  const diaries = [];
+  const evaluations = [];
+  const placement = null;
 
-  const TABS = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'placement', label: 'Placement & Company' },
-    { id: 'diary', label: 'Diary Log', count: diaries.length },
-    { id: 'evaluations', label: 'Evaluations', count: evaluations.length },
-  ];
+  const TABS = [{ id: 'overview', label: 'Overview' }];
 
   if (isLoading) {
     return (
@@ -637,59 +599,6 @@ export function StudentProfile({ defaultEditing = false }) {
               <Edit2 className="w-3.5 h-3.5 text-emerald-600" />
               Edit Profile
             </button>
-            <button
-              type="button"
-              onClick={() => setIsReportModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-300 dark:border-slate-700 transition-colors shadow-xs inline-flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Download Report
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* KPI CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-500 flex items-center justify-center shrink-0">
-            <BookOpen className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Diary Entries</p>
-            <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">{diaries.length}</p>
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-500 flex items-center justify-center shrink-0">
-            <Briefcase className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Placement Status</p>
-            <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">
-              {placement?.status || DASH}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-500 flex items-center justify-center shrink-0">
-            <ClipboardCheck className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Evaluations</p>
-            <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">{evaluations.length}</p>
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 text-cyan-500 flex items-center justify-center shrink-0">
-            <CreditCard className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Year of Study</p>
-            <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">{student.year}</p>
           </div>
         </div>
       </div>
@@ -1007,118 +916,6 @@ export function StudentProfile({ defaultEditing = false }) {
           )}
         </div>
       </div>
-
-      {/* REPORT MODAL */}
-      {isReportModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 print-area">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-teal-600">
-                  <FileText className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                    Official Internship Record
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Generated for {student.fullName} ({student.studentId})
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsReportModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 space-y-3 text-xs">
-              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-                <div className="font-bold text-sm text-slate-900 dark:text-white">
-                  {student.universityName === DASH ? 'IMS ARCHIVES' : student.universityName.toUpperCase()}
-                </div>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                  CERTIFIED
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-slate-600 dark:text-slate-300">
-                {[
-                  ['Candidate', student.fullName],
-                  ['Matriculation', student.studentId],
-                  ['Reg. No.', student.registrationNumber],
-                  ['Program', student.program],
-                  ['University', student.universityName],
-                  ['Standing', student.year],
-                  ['Company', `${student.companyName}${student.companyBranch !== DASH ? ` (${student.companyBranch})` : ''}`],
-                  ['Company Location', student.companyAddress],
-                  ['University Supervisor', student.universitySupervisor],
-                  ['Industrial Supervisor', student.industrialSupervisor],
-                  ['Placement Status', placement?.status || DASH],
-                  ['Diary Log', reportDiaryLine],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <strong className="text-slate-800 dark:text-slate-100">{label}:</strong> {value}
-                  </div>
-                ))}
-              </div>
-
-              {evaluations.length > 0 && (
-                <div className="border-t border-slate-200 dark:border-slate-800 pt-2 space-y-1">
-                  {evaluations.map((ev, idx) => (
-                    <div key={idx} className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-800 dark:text-slate-100 capitalize">
-                        {ev.supervisorType || 'Evaluation'}:
-                      </span>
-                      <span className="text-slate-600 dark:text-slate-300">
-                        {ev.overallGrade != null ? `${ev.overallGrade}/10` : DASH}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <p className="text-[11px] text-slate-400 pt-2 italic">
-                This document certifies that the internship placement, company assignment,
-                supervisor, diary and evaluation records contained herein reflect the true and
-                official records of the named student.
-              </p>
-            </div>
-
-            {reportSuccess && (
-              <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
-                <Check className="w-4 h-4" />
-                <span>Report downloaded successfully as PDF!</span>
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsReportModalOpen(false)}
-                className="px-4 py-2 rounded-lg text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  window.print();
-                  setReportSuccess(true);
-                  setTimeout(() => setReportSuccess(false), 3000);
-                }}
-                className="px-4 py-2 rounded-lg text-sm font-semibold bg-primary hover:bg-primary text-white shadow-xs inline-flex items-center gap-2"
-              >
-                <Printer className="w-4 h-4" />
-                <span>Print / Save PDF</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </DashboardLayout>
   );
 }

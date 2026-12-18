@@ -6,6 +6,30 @@ module.exports = {
       colors: {
         primary: 'var(--primary-color, #0a4d4c)',
         accent: 'var(--accent-color, #10b981)',
+        reviewed: {
+          bg: 'var(--status-reviewed-bg, #d1fae5)',
+          border: 'var(--status-reviewed-border, #a7f3d0)',
+          text: 'var(--status-reviewed-text, #065f46)',
+          strong: 'var(--status-reviewed-strong, #064e3b)',
+        },
+        awaiting: {
+          bg: 'var(--status-awaiting-bg, #fef3c7)',
+          border: 'var(--status-awaiting-border, #fde68a)',
+          text: 'var(--status-awaiting-text, #92400e)',
+          strong: 'var(--status-awaiting-strong, #78350f)',
+        },
+        danger: {
+          bg: 'var(--status-error-bg, #ffe2e2)',
+          border: 'var(--status-error-border, #fecaca)',
+          text: 'var(--status-error-text, #991b1b)',
+          icon: 'var(--status-error-icon, #dc2626)',
+        },
+        info: {
+          bg: 'var(--status-info-bg, #e0f2fe)',
+          border: 'var(--status-info-border, #bae6fd)',
+          text: 'var(--status-info-text, #075985)',
+          icon: 'var(--status-info-icon, #0284c7)',
+        },
       },
       boxShadow: {
         xs: '0 1px 2px 0 rgb(0 0 0 / 0.03)',
