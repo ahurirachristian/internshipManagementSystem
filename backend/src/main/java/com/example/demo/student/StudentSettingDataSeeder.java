@@ -12,20 +12,26 @@ public class StudentSettingDataSeeder implements CommandLineRunner {
 
     private final StudentSettingRepository studentSettingRepository;
     private final UserRepository userRepository;
+    private final StudentRepository studentRepository;
 
-    public StudentSettingDataSeeder(StudentSettingRepository studentSettingRepository, UserRepository userRepository) {
+    public StudentSettingDataSeeder(StudentSettingRepository studentSettingRepository,
+            UserRepository userRepository,
+            StudentRepository studentRepository) {
         this.studentSettingRepository = studentSettingRepository;
         this.userRepository = userRepository;
+        this.studentRepository = studentRepository;
     }
 
     @Override
     public void run(String... args) {
-        userRepository.findAll().stream()
-                .filter(user -> user.getRole() == Role.STUDENT)
-                .forEach(user -> {
-                    if (studentSettingRepository.findByStudentId(user.getId()) == null) {
+        studentRepository.findAll().stream()
+                .filter(student -> userRepository.findById(student.getUserId())
+                        .map(user -> user.getRole() == Role.STUDENT)
+                        .orElse(false))
+                .forEach(student -> {
+                    if (studentSettingRepository.findByStudentId(student.getId()) == null) {
                         StudentSetting setting = new StudentSetting();
-                        setting.setStudentId(user.getId());
+                        setting.setStudentId(student.getId());
                         setting.setEmailNotifications(Boolean.TRUE);
                         setting.setSmsNotifications(Boolean.TRUE);
                         setting.setDarkMode(Boolean.FALSE);

@@ -82,12 +82,23 @@ describe('EvaluationScoresChart', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Unable to load your evaluation scores.');
     // The title survives so the student knows which card failed.
-    expect(screen.getByText('My Evaluation Scores')).toBeInTheDocument();
+    expect(screen.getByText('My Evaluation Results')).toBeInTheDocument();
   });
 
   test('states the scale in the chart description', () => {
     render(<EvaluationScoresChart evaluations={[{ ...full }]} error="" />);
 
     expect(screen.getByRole('img')).toHaveAccessibleName(/out of 10/);
+  });
+
+  test('includes the stored overall grade in the result summary', () => {
+    render(
+      <EvaluationScoresChart
+        evaluations={[{ ...full, overallGrade: 8 }, { ...full, overallGrade: 9 }]}
+        error=""
+      />,
+    );
+
+    expect(screen.getByRole('img')).toHaveAccessibleName(/Overall grade 8.5 out of 10/);
   });
 });

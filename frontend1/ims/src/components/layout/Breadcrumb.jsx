@@ -5,8 +5,16 @@ import { useAuth } from '../../context/AuthContext';
 
 const PATH_META = [
   { path: '/admin/dashboard', section: 'Administration', page: 'Admin Dashboard', home: '/admin/dashboard' },
-  { path: '/student/dashboard', section: 'Student', page: 'Student Area', home: '/student/dashboard' },
-  { path: '/student/profile', section: 'Student', page: 'Student Profile', home: '/student/dashboard' },
+  { path: '/student/dashboard', section: 'Student', page: 'Overview', home: '/student/dashboard' },
+  { path: '/student/profile', section: 'Student', page: 'Profile', home: '/student/dashboard' },
+  { path: '/student/learning-institution', section: 'Student', page: 'Learning Institution', home: '/student/dashboard' },
+  { path: '/student/vacancies', section: 'Student', page: 'Vacancies', home: '/student/dashboard' },
+  { path: '/student/companies', section: 'Student', page: 'Companies', home: '/student/dashboard' },
+  { path: '/student/industrial-supervisor', section: 'Student', page: 'Industrial Supervisor', home: '/student/dashboard' },
+  { path: '/student/university-supervisor', section: 'Student', page: 'University Supervisor', home: '/student/dashboard' },
+  { path: '/student/opportunities', section: 'Student', page: 'Opportunities', home: '/student/dashboard' },
+  { path: '/student/settings', section: 'Student', page: 'Settings', home: '/student/dashboard' },
+  { path: '/student/day-diaries', section: 'Student', page: 'Diary', home: '/student/dashboard' },
   { path: '/company/dashboard', section: 'Company', page: 'Company Area', home: '/company/dashboard' },
   { path: '/industrial/dashboard', section: 'Field Supervision', page: 'Field Supervisor Dashboard', home: '/industrial/dashboard' },
   { path: '/university/dashboard', section: 'University', page: 'Dashboard', home: '/university/dashboard' },

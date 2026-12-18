@@ -1,15 +1,20 @@
 import { useMemo, useState } from 'react';
 import {
-  FolderOpen, Loader2, CheckCircle, Clock, BarChart3, PieChart, ListTodo, TrendingUp,
+  FolderOpen, Loader2, CheckCircle, Clock, PieChart, ListTodo,
 } from 'lucide-react';
 import { useStudentData, STATUSES, REVIEWED, AWAITING_REVIEW, isReviewed } from '../../context/StudentDataContext';
 import { useTheme } from '../../context/ThemeContext';
 import { STATUS_COLORS, STATUS_COLORS_DARK } from '../../charts/colors';
-import { Legend, StatusHeadings, StackedBarChart, DonutChart, LineChart } from '../../charts/ProgressCharts';
+import { DonutChart } from '../../charts/ProgressCharts';
+
+const STATUS_LABEL = {
+  [REVIEWED]: 'Feedback received',
+  [AWAITING_REVIEW]: 'Awaiting feedback',
+};
 
 const REVIEW_STATE = {
-  [REVIEWED]: { cls: 'bg-emerald-100 text-emerald-800', label: 'Reviewed' },
-  [AWAITING_REVIEW]: { cls: 'bg-amber-100 text-amber-800', label: 'Awaiting review' },
+  [REVIEWED]: { cls: 'bg-reviewed-bg text-reviewed-text', label: STATUS_LABEL[REVIEWED] },
+  [AWAITING_REVIEW]: { cls: 'bg-awaiting-bg text-awaiting-text', label: STATUS_LABEL[AWAITING_REVIEW] },
 };
 
 function formatDate(value) {
@@ -23,12 +28,12 @@ function summarize(entry) {
 }
 
 function DiaryList({ diaries }) {
-  const [activeTab, setActiveTab] = useState('all');
+  const [activeTab, setActiveTab] = useState('awaiting');
 
   const counts = useMemo(() => ({
-    all: diaries.length,
-    reviewed: diaries.filter(isReviewed).length,
     awaiting: diaries.filter((d) => !isReviewed(d)).length,
+    reviewed: diaries.filter(isReviewed).length,
+    all: diaries.length,
   }), [diaries]);
 
   const visible = useMemo(() => {
@@ -38,9 +43,9 @@ function DiaryList({ diaries }) {
   }, [diaries, activeTab]);
 
   const tabs = [
-    { key: 'all', label: 'All Entries' },
-    { key: 'reviewed', label: REVIEWED },
-    { key: 'awaiting', label: AWAITING_REVIEW },
+    { key: 'awaiting', label: STATUS_LABEL[AWAITING_REVIEW] },
+    { key: 'reviewed', label: STATUS_LABEL[REVIEWED] },
+    { key: 'all', label: 'All entries' },
   ];
 
   return (
@@ -53,13 +58,13 @@ function DiaryList({ diaries }) {
             onClick={() => setActiveTab(tab.key)}
             className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all border ${
               activeTab === tab.key
-                ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                ? 'bg-primary/10 border-primary text-primary'
                 : 'bg-slate-100 border-transparent text-slate-600 hover:bg-slate-200'
             }`}
           >
             <span>{tab.label}</span>
             <span className={`px-2 rounded-full text-[11px] font-extrabold ${
-              activeTab === tab.key ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200'
+              activeTab === tab.key ? 'bg-primary text-white' : 'bg-white text-slate-600 border border-slate-200'
             }`}>
               {counts[tab.key]}
             </span>
@@ -110,7 +115,7 @@ function Card({ children, className = '' }) {
   );
 }
 
-function CardHeader({ title, subtitle, icon: Icon, iconCls = 'bg-indigo-100 text-indigo-700' }) {
+function CardHeader({ title, subtitle, icon: Icon, iconCls = 'bg-primary/15 text-primary' }) {
   return (
     <div className="flex items-start justify-between gap-3 mb-4">
       <div>
@@ -126,27 +131,33 @@ function CardHeader({ title, subtitle, icon: Icon, iconCls = 'bg-indigo-100 text
   );
 }
 
-export default function OverviewSection() {
+export default function OverviewSection({ showError = true }) {
   const { diaries, dailyProgress, statusTotals, loading, error, reload } = useStudentData();
   const { isDark } = useTheme();
 
   const totalEntries = diaries.length;
-  const thisWeek = dailyProgress.reduce((acc, day) => acc + day[REVIEWED] + day[AWAITING_REVIEW], 0);
+  const thisWeek = dailyProgress.reduce(
+    (sum, day) => sum + day[REVIEWED] + day[AWAITING_REVIEW],
+    0,
+  );
 
   const kpis = [
-    { label: 'Total Entries', value: totalEntries, icon: FolderOpen, iconCls: 'bg-indigo-100 text-indigo-700' },
-    { label: 'Awaiting Review', value: statusTotals[AWAITING_REVIEW], icon: Loader2, iconCls: 'bg-amber-100 text-amber-700' },
-    { label: 'Reviewed', value: statusTotals[REVIEWED], icon: CheckCircle, iconCls: 'bg-emerald-100 text-emerald-700' },
-    { label: 'This Week', value: thisWeek, icon: Clock, iconCls: 'bg-rose-100 text-rose-700' },
+    { label: 'Total Entries', value: totalEntries, icon: FolderOpen, iconCls: 'bg-primary/15 text-primary' },
+    { label: 'Awaiting feedback', value: statusTotals[AWAITING_REVIEW], icon: Loader2, iconCls: 'bg-awaiting-bg text-awaiting-text' },
+    { label: 'Feedback received', value: statusTotals[REVIEWED], icon: CheckCircle, iconCls: 'bg-reviewed-bg text-reviewed-text' },
+    { label: 'This Week', value: thisWeek, icon: Clock, iconCls: 'bg-info-bg text-info-text' },
   ];
 
   return (
     <div className="grid gap-5">
-      <div className="rounded-2xl bg-gradient-to-br from-indigo-600 to-purple-600 p-7 text-white shadow-lg shadow-indigo-600/20">
+      <div
+        className="rounded-2xl p-7 text-white shadow-lg"
+        style={{ background: 'linear-gradient(135deg, var(--primary-color), var(--accent-color))' }}
+      >
         <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
           <div>
-            <h2 className="text-2xl font-bold">Internship Progress</h2>
-            <p className="text-sm text-white/75 mt-1">Diary review overview</p>
+            <h2 className="text-2xl font-bold">Internship Feedback</h2>
+            <p className="text-sm text-white/75 mt-1">Your diary review outcomes</p>
           </div>
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -164,50 +175,48 @@ export default function OverviewSection() {
         </div>
       </div>
 
-      {error && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">
+      {showError && error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger-border bg-danger-bg px-5 py-4 text-sm text-danger-text">
           <span>{error}</span>
           <button
             type="button"
             onClick={reload}
-            className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+            className="rounded-lg border border-danger-border bg-white px-3 py-1.5 text-xs font-bold text-danger-text hover:bg-danger-bg"
           >
             Try again
           </button>
         </div>
       )}
 
-      <div className="grid lg:grid-cols-2 gap-5">
-        <Card className="lg:col-span-2">
-          <CardHeader title="Level of Progress" subtitle="Diary entries this week by review status — Monday to Saturday" icon={BarChart3} />
-          <Legend statuses={STATUSES} isDark={isDark} />
-          <StatusHeadings totals={statusTotals} statuses={STATUSES} />
-          <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Stacked by review status</h4>
-          {loading ? <ChartSkeleton /> : <StackedBarChart data={dailyProgress} statuses={STATUSES} isDark={isDark} />}
-        </Card>
+      <Card className="lg:col-span-2">
+        <CardHeader
+          title="Feedback Coverage"
+          subtitle="Diary entries where your university supervisor left feedback"
+          icon={PieChart}
+          iconCls="bg-reviewed-bg text-reviewed-text"
+        />
+        {loading ? <ChartSkeleton /> : (
+          <DonutChart
+            entries={STATUSES.map((key) => ({
+              key: STATUS_LABEL[key],
+              value: statusTotals[key] ?? 0,
+              color: (isDark ? STATUS_COLORS_DARK : STATUS_COLORS)[key],
+            }))}
+            centerLabel="total entries"
+            isDark={isDark}
+          />
+        )}
+      </Card>
 
-        <Card className="lg:col-span-2">
-          <CardHeader title="Overall Distribution" subtitle="All entries by review status" icon={PieChart} iconCls="bg-emerald-100 text-emerald-700" />
-          {loading ? <ChartSkeleton /> : (
-            <DonutChart
-              entries={STATUSES.map((key) => ({ key, value: statusTotals[key] ?? 0, color: (isDark ? STATUS_COLORS_DARK : STATUS_COLORS)[key] }))}
-              centerLabel="total entries"
-              isDark={isDark}
-            />
-          )}
-        </Card>
-
-        <Card className="lg:col-span-2">
-          <CardHeader title="Trend Across the Week" subtitle="Review status from Monday to Saturday" icon={TrendingUp} iconCls="bg-rose-100 text-rose-700" />
-          <Legend statuses={STATUSES} isDark={isDark} />
-          {loading ? <ChartSkeleton /> : <LineChart data={dailyProgress} statuses={STATUSES} isDark={isDark} />}
-        </Card>
-
-        <Card className="lg:col-span-2">
-          <CardHeader title="Recent Diary Entries" subtitle="Your day-diary submissions and their review state" icon={ListTodo} iconCls="bg-purple-100 text-purple-700" />
-          {loading ? <ChartSkeleton /> : <DiaryList diaries={diaries} />}
-        </Card>
-      </div>
+      <Card className="lg:col-span-2">
+        <CardHeader
+          title="Entries Needing Feedback"
+          subtitle="Diary entries waiting for university supervisor feedback"
+          icon={ListTodo}
+          iconCls="bg-awaiting-bg text-awaiting-text"
+        />
+        {loading ? <ChartSkeleton /> : <DiaryList diaries={diaries} />}
+      </Card>
     </div>
   );
 }

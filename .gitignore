@@ -40,3 +40,5 @@ newcookies.txt
 
 # ---- External/design reference assets (not part of the app) ----
 riho-admin-dashboard/
+# Local-only Fred workspace - never commit or push
+/fred-local/
